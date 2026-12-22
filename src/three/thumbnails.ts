@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { buildItemObject } from './ItemObject'
-import { disposeObject } from './RoomMesh'
+import { buildItemObject, retainItemObject } from './ItemObject'
 
 /**
  * Catalog thumbnails rendered from the real parametric models with a small offscreen renderer.
@@ -46,6 +45,7 @@ function render(type: string, params: Record<string, unknown>): string {
   obj.traverse((m) => {
     if (m.userData.contactShadow) m.visible = false
   })
+  const release = retainItemObject(obj)
   scene.add(obj)
   obj.updateMatrixWorld(true)
   const box = new THREE.Box3()
@@ -64,7 +64,7 @@ function render(type: string, params: Record<string, unknown>): string {
   renderer.render(scene, camera)
   const url = renderer.domElement.toDataURL('image/png')
   scene.remove(obj)
-  disposeObject(obj)
+  release()
   return url
 }
 

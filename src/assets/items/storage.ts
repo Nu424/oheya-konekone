@@ -289,7 +289,7 @@ export const metalRack = defineAsset({
     corners.forEach(([x, z], i) => {
       poles.push(cyl(r, r, poleTop - footH, metal, [x, footH + (poleTop - footH) / 2, z], { segments: 18 }))
       // Grooves every inch along the pole, as on real rack poles.
-      for (let y = footH + 30; y < poleTop - 10; y += 25.4) grooves.push(new THREE.Mesh(new THREE.TorusGeometry(r, 0.9, 4, 14), metal).translateX(x).translateY(y).translateZ(z).rotateX(Math.PI / 2))
+      for (let y = footH + 30; y < poleTop - 10; y += 25.4) grooves.push(cyl(r + 0.9, r + 0.9, 1.8, metal, [x, y, z], { segments: 14, open: true }))
       poles.push(cyl(r + 1, r + 1, 8, metal, [x, poleTop - 4, z], { segments: 18 })) // cap
       if (q.feet === 'casters') {
         const c = caster(footH, { turn: deg(i * 41), lock: i < 2 })

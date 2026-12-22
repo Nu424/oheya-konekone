@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { assetList } from '../assets/registry'
-import { buildItemObject } from '../three/ItemObject'
+import { buildItemParts } from '../three/ItemObject'
 
 /**
  * No two parts of different materials may show a face on the same plane in the same place: the depth
@@ -94,7 +94,7 @@ describe('no overlapping faces', () => {
         if (s.kind === 'bool') variants.push([`${k}=${!s.default}`, { [k]: !s.default }])
       }
       const bad: string[] = []
-      for (const [name, params] of variants) for (const hit of coplanar(buildItemObject(a.type, params)!)) bad.push(`${name}: ${hit}`)
+      for (const [name, params] of variants) for (const hit of coplanar(buildItemParts(a.type, params)!)) bad.push(`${name}: ${hit}`)
       expect(bad).toEqual([])
     })
 })

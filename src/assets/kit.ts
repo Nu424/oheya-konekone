@@ -1,6 +1,5 @@
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { joinGeometries } from './merge'
 
 /**
  * Modelling kit used by asset builders. All sizes are in millimetres;
@@ -68,34 +67,71 @@ export function boxOn(w: number, h: number, d: number, material: THREE.Material,
   return box(w, h, d, material, [x, y + h / 2, z], o)
 }
 
+const AXES: Axis[] = ['x', 'y', 'z']
+// Per face: normal axis and its sign, then the grid's two directions (their cross product points outwards).
+const FACES: [number, 1 | -1, number, number][] = [
+  [0, 1, 1, 2],
+  [0, -1, 2, 1],
+  [1, 1, 2, 0],
+  [1, -1, 0, 2],
+  [2, 1, 0, 1],
+  [2, -1, 1, 0],
+]
+
 /**
- * Box-projected UVs in metres: every vertex takes its UV from the two axes perpendicular to its
- * dominant normal, so textures keep the same scale on rounded and bevelled boxes as on plain ones.
+ * Box with rounded edges and corners, `steps` per quarter turn. UVs are box-projected in metres, so
+ * textures keep the same scale on rounded boxes as on plain ones. (three's RoundedBoxGeometry spends most
+ * of its time on UVs we would throw away, and assets are rebuilt on every step of a slider.)
  */
-function projectUVs(geo: THREE.BufferGeometry, grain: Axis) {
-  const pos = geo.attributes.position as THREE.BufferAttribute
-  const nor = geo.attributes.normal as THREE.BufferAttribute
-  const uv = geo.attributes.uv as THREE.BufferAttribute
-  for (let i = 0; i < pos.count; i++) {
-    const nx = Math.abs(nor.getX(i))
-    const ny = Math.abs(nor.getY(i))
-    const nz = Math.abs(nor.getZ(i))
-    const p = { x: pos.getX(i), y: pos.getY(i), z: pos.getZ(i) }
-    const [ua, va]: [Axis, Axis] = nx >= ny && nx >= nz ? ['z', 'y'] : ny >= nz ? ['x', 'z'] : ['x', 'y']
-    const swap = grain === va
-    const u = p[ua] * 0.001
-    const v = p[va] * 0.001
-    if (swap) uv.setXY(i, v, u)
-    else uv.setXY(i, u, v)
-  }
-  uv.needsUpdate = true
+function roundedBox(w: number, h: number, d: number, r: number, steps: number, grain: Axis) {
+  const half = [w / 2, h / 2, d / 2]
+  const n = steps * 2 + 2 // grid points per direction: a rounded strip at either end of the flat part
+  const pos = new Float32Array(6 * n * n * 3)
+  const nor = new Float32Array(6 * n * n * 3)
+  const uv = new Float32Array(6 * n * n * 2)
+  const idx = new Uint16Array(6 * (n - 1) * (n - 1) * 6)
+  const v = [0, 0, 0]
+  let o = 0
+  let q = 0
+  FACES.forEach(([axis, sign, a, b], f) => {
+    const [ua, va] = FACE_AXES[f].map((x) => AXES.indexOf(x))
+    const swap = grain === FACE_AXES[f][1]
+    const base = o
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++, o++) {
+        // Direction from the nearest point of the inner box: 0 on the flat part, towards ±1 at the edges.
+        v[axis] = sign
+        v[a] = i <= steps ? (i - steps) / steps : (i - steps - 1) / steps
+        v[b] = j <= steps ? (j - steps) / steps : (j - steps - 1) / steps
+        const l = Math.hypot(v[0], v[1], v[2])
+        for (let k = 0; k < 3; k++) {
+          const side = k === axis ? sign : (k === a ? i : j) <= steps ? -1 : 1
+          nor[o * 3 + k] = v[k] / l
+          pos[o * 3 + k] = side * (half[k] - r) + (v[k] / l) * r
+        }
+        const u = pos[o * 3 + ua] * 0.001
+        const t = pos[o * 3 + va] * 0.001
+        uv[o * 2] = swap ? t : u
+        uv[o * 2 + 1] = swap ? u : t
+        if (i && j) {
+          const c = base + i * n + j
+          idx.set([c - n - 1, c - 1, c, c - n - 1, c, c - n], q)
+          q += 6
+        }
+      }
+  })
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  geo.setIndex(new THREE.BufferAttribute(idx, 1))
+  return geo
 }
 
 /** Rounded box (cushions, soft appliances). `pos` is the centre. For furniture boards use `panel`. */
 export function rbox(w: number, h: number, d: number, radius: number, material: THREE.Material, pos: Vec = [0, 0, 0], o: MeshOpts & { segments?: number } = {}) {
   const r = Math.max(0.5, Math.min(radius, w / 2 - 0.5, h / 2 - 0.5, d / 2 - 0.5))
-  const geo = new RoundedBoxGeometry(w, h, d, o.segments ?? 4, r)
-  projectUVs(geo, o.grain ?? longest(w, h, d))
+  const geo = roundedBox(w, h, d, r, o.segments ?? 4, o.grain ?? longest(w, h, d))
   return finish(new THREE.Mesh(geo, material), pos, o)
 }
 
@@ -107,8 +143,8 @@ export function rbox(w: number, h: number, d: number, radius: number, material: 
 export function panel(w: number, h: number, d: number, material: THREE.Material, pos: Vec = [0, 0, 0], o: MeshOpts & { edge?: number } = {}) {
   const edge = Math.min(o.edge ?? 1.5, w / 2 - 0.1, h / 2 - 0.1, d / 2 - 0.1)
   if (edge < 0.4) return box(w, h, d, material, pos, o)
-  const geo = new RoundedBoxGeometry(w, h, d, 2, edge)
-  projectUVs(geo, o.grain ?? longest(w, h, d))
+  // One step per corner: smooth normals still catch the highlight, at a third of the triangles.
+  const geo = roundedBox(w, h, d, edge, 1, o.grain ?? longest(w, h, d))
   return finish(new THREE.Mesh(geo, material), pos, o)
 }
 
@@ -192,13 +228,8 @@ export function roundedRect(w: number, h: number, r: number) {
  * Keeps the draw-call count and the path tracer's mesh count low. Meshes keep their transforms.
  */
 export function merged(meshes: THREE.Mesh[], material: THREE.Material, o: { castShadow?: boolean } = {}) {
-  const geos = meshes.map((m) => {
-    m.updateMatrix()
-    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k)
-    return g.applyMatrix4(m.matrix)
-  })
-  const mesh = new THREE.Mesh(mergeGeometries(geos) ?? new THREE.BufferGeometry(), material)
+  for (const m of meshes) m.updateMatrix()
+  const mesh = new THREE.Mesh(joinGeometries(meshes), material)
   mesh.castShadow = o.castShadow ?? true
   mesh.receiveShadow = true
   return mesh

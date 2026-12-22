@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { getAsset, resolveItemParams } from '../assets/registry'
 import type { Item } from '../model/schema'
+import { mergeByMaterial } from '../assets/merge'
 import { disposeObject } from './RoomMesh'
 import { contactShadowTexture } from './textures'
 
@@ -49,8 +50,8 @@ function contactShadow(box: THREE.Box3) {
   return mesh
 }
 
-/** Build an asset's object, scaled to metres, with shadows enabled. */
-export function buildItemObject(type: string, params: Record<string, unknown>): THREE.Object3D | null {
+/** Build an asset's object, scaled to metres, with shadows enabled; one mesh per part, as the asset made it. */
+export function buildItemParts(type: string, params: Record<string, unknown>): THREE.Object3D | null {
   const asset = getAsset(type)
   if (!asset) return null
   const resolved = resolveItemParams(type, params)
@@ -67,6 +68,7 @@ export function buildItemObject(type: string, params: Record<string, unknown>): 
   })
   const root = new THREE.Group()
   root.add(obj)
+  // Measured before the parts are joined: rotated parts count with their own bounding boxes.
   const box = new THREE.Box3().setFromObject(obj)
   const toBox3 = (b: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } }) =>
     new THREE.Box3(new THREE.Vector3(b.min.x, b.min.y, b.min.z), new THREE.Vector3(b.max.x, b.max.y, b.max.z))
@@ -83,6 +85,71 @@ export function buildItemObject(type: string, params: Record<string, unknown>): 
   return root
 }
 
+/**
+ * Finished models by type + params, joined into one mesh per material. Measuring, drawing and the thumbnail
+ * all need the same model, and so do identical items; it is built once and its geometry shared.
+ */
+interface Model {
+  key: string
+  object: THREE.Object3D
+  /** Objects currently showing this model. */
+  users: number
+}
+const models = new Map<string, Model>()
+/** Models nobody shows that are kept for reuse (measured but not drawn yet, undo, sliders going back). */
+const IDLE_MODELS = 24
+
+function getModel(type: string, params: Record<string, unknown>): Model | null {
+  const key = type + JSON.stringify(params)
+  let model = models.get(key)
+  if (model) {
+    // Most recently used last.
+    models.delete(key)
+    models.set(key, model)
+    return model
+  }
+  const parts = buildItemParts(type, params)
+  if (!parts) return null
+  const [body, ...shadows] = parts.children
+  const object = new THREE.Group()
+  object.add(mergeByMaterial(body), ...shadows)
+  object.scale.copy(parts.scale)
+  object.userData.footprint = parts.userData.footprint
+  model = { key, object, users: 0 }
+  models.set(key, model)
+  let idle = 0
+  for (const m of models.values()) if (m !== model && !m.users) idle++
+  for (const m of models.values()) {
+    if (idle <= IDLE_MODELS) break
+    if (m === model || m.users) continue
+    models.delete(m.key)
+    idle--
+  }
+  return model
+}
+
+/** An asset's object ready to draw. Its geometry is shared, so never dispose it: `retainItemObject` it while it is on screen. */
+export function buildItemObject(type: string, params: Record<string, unknown>): THREE.Object3D | null {
+  const model = getModel(type, params)
+  if (!model) return null
+  const object = model.object.clone()
+  object.userData = { footprint: model.object.userData.footprint, model }
+  // `clone` drops own functions, such as the contact shadow's empty raycast.
+  object.traverse((m) => {
+    if (m.userData.contactShadow) m.raycast = () => {}
+  })
+  return object
+}
+
+/** Mark an object from `buildItemObject` as shown. Call the result when it goes away; the last one out frees the GPU buffers. */
+export function retainItemObject(object: THREE.Object3D): () => void {
+  const model = object.userData.model as Model
+  model.users++
+  return () => {
+    if (--model.users === 0) disposeObject(model.object)
+  }
+}
+
 const fpCache = new Map<string, Footprint>()
 
 /** Footprint of an item in mm (cached by type + params). */
@@ -90,10 +157,8 @@ export function itemFootprint(type: string, params: Record<string, unknown>): Fo
   const key = type + JSON.stringify(params)
   const hit = fpCache.get(key)
   if (hit) return hit
-  const o = buildItemObject(type, params)
-  if (!o) return null
-  const fp = o.userData.footprint as Footprint
-  disposeObject(o)
+  const fp = getModel(type, params)?.object.userData.footprint as Footprint | undefined
+  if (!fp) return null
   if (fpCache.size > 500) fpCache.clear()
   fpCache.set(key, fp)
   return fp
@@ -119,12 +184,7 @@ export function ItemObject({
   const hour = asset?.live ? (live?.hour ?? 10) : 0
   const params = useMemo(() => (asset?.live ? { ...item.params, ...asset.live({ hour }) } : item.params), [asset, item.params, hour])
   const obj = useMemo(() => buildItemObject(item.type, params), [item.type, params])
-  useEffect(
-    () => () => {
-      if (obj) disposeObject(obj)
-    },
-    [obj],
-  )
+  useEffect(() => (obj ? retainItemObject(obj) : undefined), [obj])
   if (!obj) return null
   const [x, y, z] = item.position
   const hang = asset?.placement === 'ceiling' && ceiling !== undefined
