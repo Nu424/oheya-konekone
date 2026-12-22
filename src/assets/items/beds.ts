@@ -18,8 +18,8 @@ function duvet(width: number, length: number, topY: number, thickness: number, c
   return g
 }
 
-/** Mattress, pillows and duvet on a deck at `deck` (mm). Returns the height of the mattress top. */
-function bedding(g: THREE.Group, o: { mw: number; length: number; deck: number; mattress: number; sheetColor: string; beddingColor: string; duvet: boolean }) {
+/** Mattress, pillows and duvet on a deck at `deck` (mm). Returns the height of the mattress top. `foot` is how far the duvet hangs past the mattress. */
+function bedding(g: THREE.Group, o: { mw: number; length: number; deck: number; mattress: number; sheetColor: string; beddingColor: string; duvet: boolean; foot?: number }) {
   const { mw, length, deck, mattress: mt } = o
   const sheet = mat('fabric', o.sheetColor)
   g.add(rbox(mw, mt, length, Math.min(50, mt / 2 - 1), sheet, [0, deck + mt / 2, 0], { grain: 'z' }))
@@ -33,10 +33,26 @@ function bedding(g: THREE.Group, o: { mw: number; length: number; deck: number; 
   if (o.duvet) {
     const dl = length * 0.74
     const d = duvet(mw, dl, top, mt, o.beddingColor)
-    d.position.z = length / 2 - dl / 2 + 30
+    d.position.z = length / 2 - dl / 2 + (o.foot ?? 30)
     g.add(d)
   }
   return top
+}
+
+type BedParams = { size: keyof typeof MATTRESS_W; length: number; frame: string; legHeight: number; headboard: string; mattress: number }
+
+/** Heights and the headboard's shelf, shared by the geometry and the surfaces. */
+function bedLayout(q: BedParams) {
+  const ft = q.frame === 'none' ? 0 : 30 // frame side thickness
+  const W = MATTRESS_W[q.size] + ft * 2
+  const L = q.length + ft * 2
+  // Top of the slats the mattress rests on.
+  const deck = q.frame === 'wood' || q.frame === 'steel' ? q.legHeight + 120 : q.frame === 'storage' ? 330 : q.frame === 'low' ? 140 : 0
+  const shelf = q.headboard === 'shelf' && q.frame !== 'none' && q.frame !== 'steel'
+  const hbH = deck + q.mattress + 380
+  const hbD = q.headboard === 'shelf' ? 220 : 40
+  const hbZ = -L / 2 - hbD / 2 + (q.frame === 'wood' ? 0 : 10)
+  return { ft, W, L, deck, shelf, hbH, hbD, hbZ, niche: { y: hbH - 180, h: 140, wall: 30, back: 15 } }
 }
 
 export const bed = defineAsset({
@@ -45,8 +61,16 @@ export const bed = defineAsset({
   category: 'bed',
   description: 'ベッド。サイズ（シングル〜クイーン）、フレームの種類、脚の高さ、ヘッドボードの有無、寝具の色を変えられる。足元が正面(+Z)、頭側が背面',
   placement: 'floor',
-  // Nothing is meant to stand on it.
-  surfaces: () => [],
+  // Only the headboard's shelf holds things (a clock, a phone, a lamp).
+  surfaces: (q) => {
+    const { W, shelf, hbH, hbD, hbZ, niche: n } = bedLayout(q)
+    if (!shelf) return []
+    const z = { minZ: hbZ - hbD / 2, maxZ: hbZ + hbD / 2 }
+    return [
+      { y: hbH, minX: -W / 2, maxX: W / 2, ...z, label: 'ヘッドボードの上' },
+      { y: n.y, minX: -W / 2 + n.wall, maxX: W / 2 - n.wall, minZ: z.minZ + n.back, maxZ: z.maxZ, clearance: n.h, label: 'ヘッドボードの棚' },
+    ]
+  },
   params: {
     size: p.select('サイズ', { single: 'シングル', semiDouble: 'セミダブル', double: 'ダブル', queen: 'クイーン' }, 'single', { group: 'サイズ' }),
     length: p.mm('長さ', 1950, 2150, 1950, { hint: 'マットレスの長さ。フレームはこれより少し長くなる' }),
@@ -65,19 +89,12 @@ export const bed = defineAsset({
     { name: 'ローベッド', params: { size: 'semiDouble', frame: 'low', headboard: 'none', frameColor: '#6b4a34', beddingColor: '#9fb59a' } },
     { name: 'アイアン', params: { frame: 'steel', legHeight: 300, frameColor: '#2b2b2b', beddingColor: '#d8a48f' } },
   ],
-  build({ size, length, frame, legHeight, headboard, mattress: mt, frameColor, beddingColor, sheetColor, duvet: hasDuvet }) {
+  build(q) {
+    const { size, length, frame, legHeight, headboard, mattress: mt, frameColor, beddingColor, sheetColor, duvet: hasDuvet } = q
     const mw = MATTRESS_W[size]
-    const ft = frame === 'none' ? 0 : 30 // frame side thickness
-    const W = mw + ft * 2
-    const L = length + ft * 2
+    const { ft, W, L, deck, shelf, hbH, hbD, hbZ, niche } = bedLayout(q)
     const wood = frame === 'steel' ? mat('metal', frameColor, { roughness: 0.45 }) : mat('wood', frameColor)
     const g = group()
-
-    // Deck height (top of the slats the mattress rests on)
-    let deck = 0
-    if (frame === 'wood' || frame === 'steel') deck = legHeight + 120
-    if (frame === 'storage') deck = 330
-    if (frame === 'low') deck = 140
 
     if (frame === 'wood') {
       const railH = 160
@@ -121,7 +138,7 @@ export const bed = defineAsset({
       }
     }
 
-    const top = bedding(g, { mw, length, deck, mattress: mt, sheetColor, beddingColor, duvet: hasDuvet })
+    const top = bedding(g, { mw, length, deck, mattress: mt, sheetColor, beddingColor, duvet: hasDuvet, foot: frame === 'wood' ? 22 : 30 }) // tucked behind the foot rail
 
     // Headboard
     if (headboard !== 'none' && frame === 'steel') {
@@ -134,12 +151,14 @@ export const bed = defineAsset({
       const n = Math.round(W / 140)
       for (let i = 1; i < n; i++) g.add(cyl(7, 7, hbH - top - 60, wood, [-W / 2 + (W / n) * i, (hbH + top + 60) / 2, z]))
     } else if (headboard !== 'none' && frame !== 'none') {
-      const hbH = top + 380
-      const hbD = headboard === 'shelf' ? 220 : 40
-      g.add(panelOn(W, hbH, hbD, wood, 0, 0, -L / 2 - hbD / 2 + (frame === 'wood' ? 0 : 10), { grain: 'x' }))
-      if (headboard === 'shelf') {
-        // Recessed niche
-        g.add(panelOn(W - 60, 140, hbD - 30, mat('matte', '#2b2420', { roughness: 0.9 }), 0, hbH - 180, -L / 2 - hbD / 2 + 15))
+      if (!shelf) g.add(panelOn(W, hbH, hbD, wood, 0, 0, hbZ, { grain: 'x' }))
+      else {
+        // An open shelf along the top: the box below, a board above, two ends and a back.
+        const n = niche
+        g.add(panelOn(W, n.y, hbD, wood, 0, 0, hbZ, { grain: 'x' }))
+        g.add(panelOn(W, hbH - n.y - n.h, hbD, wood, 0, n.y + n.h, hbZ, { grain: 'x' }))
+        for (const s of [-1, 1]) g.add(panelOn(n.wall, n.h, hbD, wood, s * (W / 2 - n.wall / 2), n.y, hbZ, { grain: 'y' }))
+        g.add(panelOn(W - n.wall * 2, n.h, n.back, wood, 0, n.y, hbZ - hbD / 2 + n.back / 2, { grain: 'x' }))
       }
     }
     return g

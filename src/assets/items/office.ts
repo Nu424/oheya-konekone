@@ -382,7 +382,7 @@ export const printer = defineAsset({
     g.add(panelOn(W - 80, 4, D * 0.45, dark, 0, H - 30, 40, { edge: 2 }))
     g.add(panelOn(W - 30, 70, 16, body, 0, 20, D / 2 + 4, { edge: 4 })) // paper cassette
     g.add(boxOn(W - 70, 8, 2, mat('matte', SEAM), 0, 60, D / 2 + 12.5))
-    g.add(panel(110, 40, 8, dark, [W / 2 - 80, H - 20, D / 2 - 10], { edge: 3 }))
+    g.add(panel(110, 40, 8, dark, [W / 2 - 80, H - 34, D / 2 + 1], { edge: 3 }))
     g.add(cyl(5, 5, 2, mat('emissive', '#7fd6a8', { intensity: 1.2 }), [W / 2 - 50, H - 2, D / 2 - 30], { segments: 12 }))
     if (paper) {
       const s = paperSheet(210, 260)
@@ -611,7 +611,7 @@ export const whiteboard = defineAsset({
     board.add(panelOn(W * 0.6, 10, 70, alu, 0, -H / 2 - 10, 40, { edge: 3 }))
     board.add(panelOn(W * 0.6, 24, 4, alu, 0, -H / 2 - 10, 74, { edge: 1.5 }))
     ;['#20242a', '#c4372f', '#1d3f8f'].forEach((c, i) => {
-      board.add(cyl(9, 9, 125, mat('plastic', c, { roughness: 0.4 }), [-W * 0.2 + i * 40, -H / 2 + 9, 40], { rot: [0, 0, Math.PI / 2], segments: 12 }))
+      board.add(cyl(9, 9, 125, mat('plastic', c, { roughness: 0.4 }), [-W * 0.2 + i * 12, -H / 2 + 9, 20 + i * 20], { rot: [0, 0, Math.PI / 2], segments: 12 }))
     })
     board.add(panelOn(130, 30, 50, mat('fabric', '#3a3b3e'), W * 0.15, -H / 2, 40, { edge: 6 }))
     board.position.y = centerY

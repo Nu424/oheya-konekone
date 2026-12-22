@@ -637,7 +637,7 @@ export const trashCan = defineAsset({
       } else for (const s of shape === 'slim' ? [-1, 1] : [0]) L.add(panelOn(w + 6, 24, (shape === 'slim' ? d / 2 : d) + 6 - (shape === 'slim' ? 2 : 0), lidM, 0, 0, s * (d / 4), { edge: 6 }))
       if (o.flap) {
         // Swing flap: a slot that tips both ways.
-        for (const s of shape === 'slim' ? [-1, 1] : [0]) g.add(panelOn(round ? 150 : w - 50, 2, 26, darkSlot, 0, bodyH + 22, s * (d / 4)))
+        for (const s of shape === 'slim' ? [-1, 1] : [0]) g.add(panelOn(round ? 150 : w - 50, 2, 26, darkSlot, 0, bodyH + (round ? 29 : 23), s * (d / 4)))
       }
       return L
     }

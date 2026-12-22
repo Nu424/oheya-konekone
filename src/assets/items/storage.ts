@@ -400,7 +400,7 @@ function hangOnRail(usable: number, railY: number, n: number, kind: LaundryKind,
         const z = k < 3 ? -s : s
         const sock = k % 3 !== 1
         const c = mat('fabric', CLOTHES[(i + k * 3) % CLOTHES.length])
-        hang.add(rbox(sock ? 90 : 220, sock ? 230 : 280, 8, 3, c, [x, -180 - (sock ? 115 : 140), z]))
+        hang.add(rbox(sock ? 90 : 160, sock ? 230 : 280, 8, 3, c, [x, -180 - (sock ? 115 : 140), z]))
         hang.add(boxOn(14, 22, 12, plastic, x, -192, z))
       }
     }

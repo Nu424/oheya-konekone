@@ -259,7 +259,7 @@ export const diningChair = defineAsset({
       g.add(panelOn(W - 20, 40, 22, fm, 0, sh + 120, -D / 2 + 22))
       for (const sz of [-1, 1]) g.add(panelOn(W - 60, 30, 20, fm, 0, sh * 0.35, sz * (D / 2 - 22)))
     } else {
-      g.add(rbox(W - 10, 140, 18, 8, mat('wood', seatColor === '#d9d2c5' ? '#b8875a' : seatColor), [0, sh + 300, -D / 2 + 10]))
+      g.add(rbox(W - 4, 140, 18, 8, mat('wood', seatColor === '#d9d2c5' ? '#b8875a' : seatColor), [0, sh + 300, -D / 2 + 10]))
       for (const sx of [-1, 1]) g.add(panelOn(12, 12, D - 40, fm, sx * (W / 2 - 14), sh * 0.3, 0))
     }
     return g

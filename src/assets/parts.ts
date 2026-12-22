@@ -52,7 +52,7 @@ export function handle(kind: HandleKind, length: number, o: { color?: string; ve
       break
     case 'cup':
       g.add(panel(Math.max(60, length * 0.6), 26, 4, mat('matte', '#2a2724'), [0, 0, 0.5], { edge: 1.5 }))
-      g.add(boxOn(Math.max(52, length * 0.6 - 8), 4, 6, metal, 0, 9, 0))
+      g.add(boxOn(Math.max(52, length * 0.6 - 8), 3.5, 6, metal, 0, 9, 0))
       break
     case 'lever':
       g.add(panel(30, 90, 6, mat('powder', '#3a3b3e'), [0, 0, 3], { edge: 2 }))

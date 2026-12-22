@@ -34,7 +34,6 @@ export const miniKitchen = defineAsset({
     const counterT = 30
     const cabH = H - counterT - toe
     g.add(panelOn(W - 40, toe, D - 60, mat('matte', '#3b3633'), 0, 0, -10))
-    g.add(panelOn(W, cabH, D - 20, door, 0, toe, -10))
 
     // Layout along the counter: sink ~ 600, stove ~ 400 (1口) / 600 (2口), rest is worktop.
     const sinkW = Math.min(600, W * 0.42)
@@ -43,23 +42,38 @@ export const miniKitchen = defineAsset({
     const sinkX = sx * (W / 2 - 60 - sinkW / 2)
     const stoveX = -sx * (W / 2 - 50 - stoveW / 2)
 
-    // Counter with the sink cut out: two pieces either side plus front/back strips.
+    // Counter with the sink cut out: two pieces either side plus front/back strips (a deeper one at the back for the tap).
     const top = H - counterT
     const cutL = sinkX - sinkW / 2
     const cutR = sinkX + sinkW / 2
     const sinkD = D - 200
+    const front = 60
+    const back = D - sinkD - front
+    const sinkZ = (back - front) / 2
+    const bowl = 180
+    // Cabinet: solid up to the bowl, then open around it.
+    const low = top - bowl - 6
+    g.add(panelOn(W, low - toe, D - 20, door, 0, toe, -10))
+    const cz0 = -D / 2
+    const cz1 = D / 2 - 20
+    const round = (x0: number, x1: number, z0: number, z1: number) => g.add(panelOn(x1 - x0, top - low, z1 - z0, door, (x0 + x1) / 2, low, (z0 + z1) / 2, { edge: 0 }))
+    round(-W / 2, cutL, cz0, cz1)
+    round(cutR, W / 2, cz0, cz1)
+    round(cutL, cutR, cz0, sinkZ - sinkD / 2)
+    round(cutL, cutR, sinkZ + sinkD / 2, cz1)
     if (cutL > -W / 2) g.add(panelOn(cutL + W / 2, counterT, D, steel, (-W / 2 + cutL) / 2, top, 0))
     if (cutR < W / 2) g.add(panelOn(W / 2 - cutR, counterT, D, steel, (cutR + W / 2) / 2, top, 0))
-    g.add(panelOn(sinkW, counterT, (D - sinkD) / 2 + 40, steel, sinkX, top, D / 2 - ((D - sinkD) / 2 + 40) / 2))
-    g.add(panelOn(sinkW, counterT, (D - sinkD) / 2 - 40, steel, sinkX, top, -D / 2 + ((D - sinkD) / 2 - 40) / 2))
+    g.add(panelOn(sinkW, counterT, front, steel, sinkX, top, D / 2 - front / 2))
+    g.add(panelOn(sinkW, counterT, back, steel, sinkX, top, -D / 2 + back / 2))
     // Sink basin
     const basin = mat('metal', '#bfc3c7', { roughness: 0.35 })
-    g.add(panelOn(sinkW, 8, sinkD, basin, sinkX, top - 180, 40 - 0))
+    g.add(panelOn(sinkW, 8, sinkD, basin, sinkX, top - bowl, sinkZ))
+    const wallH = bowl + counterT - 2 // the bowl's walls rise inside the cut-out, just under the counter's top
     for (const s of [-1, 1]) {
-      g.add(panelOn(6, 180, sinkD, basin, sinkX + s * (sinkW / 2 - 3), top - 180, 40))
+      g.add(panelOn(6, wallH, sinkD, basin, sinkX + s * (sinkW / 2 - 3), top - bowl, sinkZ))
+      g.add(panelOn(sinkW, wallH, 6, basin, sinkX, top - bowl, sinkZ + s * (sinkD / 2 - 3)))
     }
-    g.add(panelOn(sinkW, 180, 6, basin, sinkX, top - 180, 40 + sinkD / 2 - 3))
-    g.add(panelOn(sinkW, 180, 6, basin, sinkX, top - 180, 40 - sinkD / 2 + 3))
+    g.add(cyl(38, 38, 3, mat('stainless', '#8e9196'), [sinkX, top - bowl + 9.5, sinkZ - 20], { segments: 28 })) // drain
     // Faucet
     g.add(cyl(18, 22, 40, steel, [sinkX, H + 20, -D / 2 + 70]))
     g.add(tube([[sinkX, H + 30, -D / 2 + 70], [sinkX, H + 260, -D / 2 + 80], [sinkX, H + 280, -D / 2 + 180], [sinkX, H + 200, -D / 2 + 230]], 12, steel))
@@ -112,7 +126,7 @@ export const miniKitchen = defineAsset({
       g.add(panelOn(W, uh, ud, door, 0, uy + 200, -D / 2 + ud / 2))
       for (let i = 0; i < doorsN; i++) g.add(panelOn(W / doorsN - 8, uh - 10, 6, door, -W / 2 + (W / doorsN) * (i + 0.5), uy + 205, -D / 2 + ud + 2))
       if (stove !== 'none') {
-        g.add(panelOn(Math.max(stoveW + 100, 500), 160, 450, mat('metal', '#d9dcdf', { roughness: 0.3 }), stoveX, uy + 40, -D / 2 + 225))
+        g.add(panelOn(Math.max(stoveW + 100, 500), 160, 439, mat('metal', '#d9dcdf', { roughness: 0.3 }), stoveX, uy + 40, -D / 2 + 230.5))
         g.add(panelOn(Math.max(stoveW + 60, 460), 6, 400, mat('emissive', '#fff3dc', { intensity: 0.6 }), stoveX, uy + 36, -D / 2 + 225))
       }
       // Backsplash

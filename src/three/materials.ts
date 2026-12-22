@@ -10,6 +10,7 @@ export type MatKind =
   | 'wood'
   | 'fabric'
   | 'leather'
+  /** Bare metal; dark colours are drawn as painted metal (see `create`). */
   | 'metal'
   | 'plastic'
   | 'matte'
@@ -43,6 +44,9 @@ export interface MatOptions {
   opacity?: number
   side?: THREE.Side
 }
+
+/** Linear luminance below which a 'metal' colour is drawn as painted metal. */
+const PAINTED_METAL = 0.09
 
 const cache = new Map<string, THREE.Material>()
 
@@ -97,6 +101,9 @@ function create(kind: MatKind, color: string, o: MatOptions): THREE.Material {
         side,
       })
     case 'metal':
+      // Bare metal is never this dark: black legs, frames and rails are painted. As metal they would only
+      // show reflections of a dim room and read as flat black holes.
+      if (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < PAINTED_METAL) return create('powder', color, { roughness: 0.42, ...o })
       return new THREE.MeshStandardMaterial({
         color: c,
         metalness: 1,
