@@ -15,7 +15,7 @@ const gl = process.env.SHOT_GPU ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'
 
 const browser = await chromium.launch({ executablePath: exe, args: gl })
 // Big enough to be over the motion pixel budget, so the render scale kicks in.
-const page = await browser.newPage({ viewport: { width: 1920, height: 1200 }, deviceScaleFactor: 1 })
+const page = await browser.newPage({ viewport: { width: 1760, height: 1060 }, deviceScaleFactor: 1 })
 page.on('pageerror', (e) => console.log('page error:', e.message))
 await page.goto(`${base}/?perf&template=${template}`)
 await page.waitForFunction(() => window.__oheya?.ready && window.__oheya.perf, null, { timeout: 120000 })

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { brushedLines, fabricWeave, kraftPaper, leafVein, softNoise, woodGrain } from './textures'
+import { brushedLines, fabricWeave, kraftPaper, leafVein, netAlpha, softNoise, woodGrain } from './textures'
 
 /**
  * Shared material library for assets. Materials are cached by (kind, color, options),
@@ -9,6 +9,8 @@ import { brushedLines, fabricWeave, kraftPaper, leafVein, softNoise, woodGrain }
 export type MatKind =
   | 'wood'
   | 'fabric'
+  /** Stretched see-through mesh (office chair backs). */
+  | 'mesh'
   | 'leather'
   /** Bare metal; dark colours are drawn as painted metal (see `create`). */
   | 'metal'
@@ -44,6 +46,9 @@ export interface MatOptions {
   opacity?: number
   side?: THREE.Side
 }
+
+/** Not quite 1: a room has less to reflect than the real world, and fully metallic parts would come out dark grey. */
+const METALNESS = 0.78
 
 /** Linear luminance below which a 'metal' colour is drawn as painted metal. */
 const PAINTED_METAL = 0.09
@@ -90,6 +95,8 @@ function create(kind: MatKind, color: string, o: MatOptions): THREE.Material {
         side,
       })
     }
+    case 'mesh':
+      return new THREE.MeshStandardMaterial({ color: c, alphaMap: netAlpha(), transparent: true, roughness: o.roughness ?? 0.8, side: THREE.DoubleSide })
     case 'leather':
       return new THREE.MeshPhysicalMaterial({
         color: c,
@@ -106,7 +113,7 @@ function create(kind: MatKind, color: string, o: MatOptions): THREE.Material {
       if (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < PAINTED_METAL) return create('powder', color, { roughness: 0.42, ...o })
       return new THREE.MeshStandardMaterial({
         color: c,
-        metalness: 1,
+        metalness: METALNESS,
         roughness: o.roughness ?? 0.35,
         roughnessMap: softNoise(),
         side,
@@ -142,7 +149,7 @@ function create(kind: MatKind, color: string, o: MatOptions): THREE.Material {
         side: THREE.DoubleSide,
       })
     case 'mirror':
-      return new THREE.MeshStandardMaterial({ color: c, metalness: 1, roughness: o.roughness ?? 0.02, side })
+      return new THREE.MeshStandardMaterial({ color: c, metalness: METALNESS, roughness: o.roughness ?? 0.02, side })
     case 'screen':
       return new THREE.MeshPhysicalMaterial({
         color: c,
@@ -181,9 +188,9 @@ function create(kind: MatKind, color: string, o: MatOptions): THREE.Material {
     case 'rubber':
       return new THREE.MeshStandardMaterial({ color: c, roughness: o.roughness ?? 0.95, side })
     case 'stainless':
-      return new THREE.MeshStandardMaterial({ color: c, metalness: 1, roughness: o.roughness ?? 0.32, roughnessMap: brushedLines(), side })
+      return new THREE.MeshStandardMaterial({ color: c, metalness: METALNESS, roughness: o.roughness ?? 0.32, roughnessMap: brushedLines(), side })
     case 'chrome':
-      return new THREE.MeshStandardMaterial({ color: c, metalness: 1, roughness: o.roughness ?? 0.08, side })
+      return new THREE.MeshStandardMaterial({ color: c, metalness: METALNESS, roughness: o.roughness ?? 0.08, side })
     case 'powder':
       return new THREE.MeshPhysicalMaterial({
         color: c,
@@ -196,7 +203,7 @@ function create(kind: MatKind, color: string, o: MatOptions): THREE.Material {
         side,
       })
     case 'aluminum':
-      return new THREE.MeshStandardMaterial({ color: c, metalness: 1, roughness: o.roughness ?? 0.38, roughnessMap: brushedLines(), side })
+      return new THREE.MeshStandardMaterial({ color: c, metalness: METALNESS, roughness: o.roughness ?? 0.38, roughnessMap: brushedLines(), side })
     case 'cardboard':
       return new THREE.MeshStandardMaterial({ color: c, map: kraftPaper(), roughness: o.roughness ?? 0.9, side })
     case 'paper':

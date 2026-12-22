@@ -46,7 +46,21 @@ function longest(w: number, h: number, d: number): Axis {
   return w >= h && w >= d ? 'x' : h >= d ? 'y' : 'z'
 }
 
+/** Every wooden part is cut from another place of the texture, or all boards of one size would look the same. */
+function shiftGrain(geo: THREE.BufferGeometry, pos: Vec) {
+  const n = geo.attributes.position.count
+  const at = (k: number) => {
+    const v = Math.sin(pos[0] * 0.0173 + pos[1] * 0.0291 + pos[2] * 0.0117 + n * 0.37 + k * 3.1) * 43758.5453
+    return v - Math.floor(v)
+  }
+  const uv = geo.attributes.uv as THREE.BufferAttribute
+  const du = at(1)
+  const dv = at(2)
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + du, uv.getY(i) + dv)
+}
+
 function finish(mesh: THREE.Mesh, pos: Vec, o: MeshOpts) {
+  if ((mesh.material as THREE.Material).name.startsWith('wood|')) shiftGrain(mesh.geometry, pos)
   mesh.position.set(...pos)
   if (o.rot) mesh.rotation.set(...o.rot)
   mesh.castShadow = o.castShadow ?? true

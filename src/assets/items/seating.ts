@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { mat, SWATCHES } from '../../three/materials'
-import { cyl, deg, group, panelOn, rbox, sphere, tube } from '../kit'
+import { cyl, deg, extrude, group, panelOn, rbox, tube } from '../kit'
 import { p } from '../params'
+import { caster } from '../parts'
+import { pillow, roundCushion, upholstered } from '../soft'
 import { defineAsset } from '../types'
 
 export const sofa = defineAsset({
@@ -43,11 +45,11 @@ export const sofa = defineAsset({
     // Base frame
     g.add(rbox(W - 10, baseH, D - 10, 30, fab, [0, baseY + baseH / 2, 0]))
     // Back
-    g.add(rbox(W - armW * 2 + (arms === 'none' ? 0 : 40), backH, backT, 60, fab, [0, baseY + backH / 2, -D / 2 + backT / 2]))
+    g.add(upholstered(W - armW * 2 + (arms === 'none' ? 0 : 40), backH, backT, fab, [0, baseY + backH / 2, -D / 2 + backT / 2], { radius: 45, crown: 10, piping: 'z' }))
     // Arms
     if (arms !== 'none') {
-      const r = arms === 'round' ? Math.min(armW / 2, 80) : arms === 'thin' ? 30 : 40
-      for (const s of [-1, 1]) g.add(rbox(armW, armH, D, r, fab, [s * (W / 2 - armW / 2), baseY + armH / 2, 0]))
+      const r = arms === 'round' ? Math.min(armW / 2, 80) : arms === 'thin' ? 22 : 30
+      for (const s of [-1, 1]) g.add(upholstered(armW, armH, D, fab, [s * (W / 2 - armW / 2), baseY + armH / 2, 0], { grain: 'z', radius: r, crown: 6, bulge: 7, piping: arms === 'round' ? undefined : 'z' }))
     }
     // Seat cushions
     const inner = W - armW * 2 - 10
@@ -56,15 +58,15 @@ export const sofa = defineAsset({
     const cd = D - backT - 10
     for (let i = 0; i < n; i++) {
       const x = -inner / 2 + cw * (i + 0.5)
-      g.add(rbox(cw - 8, 150, cd, 50, fab, [x, sh - 70, D / 2 - cd / 2 - 5]))
+      g.add(upholstered(cw - 4, 164, cd, fab, [x, sh - 66, D / 2 - cd / 2 - 3], { radius: 26, crown: 18, bulge: 6, slack: 5, piping: 'y' }))
       // Back cushions
-      g.add(rbox(cw - 12, Math.min(460, backH - baseH - 60), 170, 70, fab, [x, sh + 200, -D / 2 + backT + 60], { rot: [deg(-10), 0, 0] }))
+      g.add(upholstered(cw - 6, Math.min(470, backH - baseH - 50), 190, fab, [x, sh + 205, -D / 2 + backT + 60], { radius: 40, crown: 40, bulge: 10, slack: 9, piping: 'z', rot: [deg(-10), 0, 0] }))
     }
     // Throw cushions
     if (cushions) {
       const cm = mat('fabric', cushionColor)
       const xs = n === 1 ? [0] : [-inner / 2 + 230, inner / 2 - 230]
-      xs.forEach((x, i) => g.add(rbox(400, 400, 130, 60, cm, [x, sh + 180, -D / 2 + backT + 170], { rot: [deg(-14), deg(i ? -12 : 12), 0] })))
+      xs.forEach((x, i) => g.add(pillow(420, 170, 420, cm, [x, sh + 188, -D / 2 + backT + 186], { draw: 0.07, rot: [deg(90 - 16), deg(i ? 4 : -4), deg(i ? 12 : -12)] })))
     }
     // Legs
     if (legs !== 'none') {
@@ -99,14 +101,15 @@ export const floorChair = defineAsset({
     const fab = mat('fabric', fabric)
     const g = group()
     const seatD = 520
-    g.add(rbox(W, 110, seatD, 40, fab, [0, 55, 60]))
+    g.add(upholstered(W, 120, seatD, fab, [0, 60, 60], { radius: 34, crown: 16, slack: 5, piping: 'y' }))
     const back = new THREE.Group()
-    back.add(rbox(W - 20, 560, 90, 40, fab, [0, 280, 0]))
-    back.add(rbox(W - 80, 140, 60, 30, fab, [0, 560, 30])) // head cushion
+    // Quilted across: the padding is sewn down into three rolls.
+    for (let i = 0; i < 3; i++) back.add(upholstered(W - 20, 204, 104, fab, [0, 92 + i * 168, 0], { radius: 38, crown: 14, slack: 4 }))
+    back.add(upholstered(W - 70, 150, 76, fab, [0, 556, 30], { radius: 30, crown: 10 })) // head cushion
     back.position.set(0, 70, 60 - seatD / 2 + 20)
     back.rotation.x = -deg(recline - 90)
     g.add(back)
-    if (arms) for (const s of [-1, 1]) g.add(rbox(90, 160, 380, 35, fab, [s * (W / 2 + 30), 160, 40]))
+    if (arms) for (const s of [-1, 1]) g.add(upholstered(90, 160, 380, fab, [s * (W / 2 + 30), 160, 40], { grain: 'z', radius: 30, crown: 5 }))
     return g
   },
 })
@@ -178,34 +181,85 @@ export const officeChair = defineAsset({
     const chrome = mat('metal', '#c9ccd0', { roughness: 0.2 })
     const seatM = mat('fabric', color)
     // Five-star base with casters
+    const taper = new THREE.Shape()
+    taper.moveTo(20, 62)
+    taper.lineTo(300, 56)
+    taper.lineTo(306, 74)
+    taper.lineTo(20, 104)
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2
-      const leg = panelOn(300, 30, 50, frame, 0, 45, 0)
-      leg.position.set(Math.cos(a) * 150, 60, Math.sin(a) * 150)
-      leg.rotation.y = -a
-      g.add(leg)
-      g.add(sphere(28, mat('rubber', '#1e1e1e'), [Math.cos(a) * 290, 28, Math.sin(a) * 290], { segments: 16 }))
+      // Arms of the base slope down and narrow towards the casters.
+      const arm = extrude(taper, 44, frame, [0, 0, 0], { bevel: 5 })
+      arm.rotation.y = -a
+      g.add(arm)
+      const wheel = caster(62, { color: '#1e1e1e', turn: a * 2.3 + 0.6 })
+      wheel.position.set(Math.cos(a) * 285, 0, Math.sin(a) * 285)
+      g.add(wheel)
     }
-    g.add(cyl(35, 35, 40, frame, [0, 70, 0]))
-    g.add(cyl(22, 22, sh - 160, chrome, [0, 60 + (sh - 160) / 2, 0]))
-    // Seat
-    g.add(rbox(490, 80, 480, 35, seatM, [0, sh - 20, 20]))
-    g.add(panelOn(260, 40, 240, frame, 0, sh - 100, 0))
-    // Back
+    g.add(cyl(34, 42, 56, frame, [0, 84, 0]))
+    // Gas lift: a painted sleeve with the bright piston running out of it.
+    const lift = sh - 100 - 110
+    g.add(cyl(27, 27, lift * 0.55, frame, [0, 110 + lift * 0.275, 0], { segments: 20 }))
+    g.add(cyl(15, 15, lift * 0.5, chrome, [0, 110 + lift * 0.75, 0], { segments: 16 }))
+    // Seat: dished for sitting, the front edge rolling down.
+    const seat = (q: THREE.Vector3) => {
+      q.y += 16 * Math.pow(Math.abs(q.x) / 245, 2.4) - 26 * Math.pow(Math.max(0, q.z - 90) / 150, 2)
+    }
+    g.add(upholstered(490, 78, 480, seatM, [0, sh - 20, 20], { radius: 26, crown: 6, slack: 2, piping: 'y', shape: seat }))
+    g.add(panelOn(420, 14, 400, frame, 0, sh - 72, 5, { edge: 6 }))
+    g.add(panelOn(200, 44, 230, frame, 0, sh - 110, 0, { edge: 10 }))
+    g.add(cyl(6, 6, 130, chrome, [150, sh - 88, 40], { rot: [0, 0, Math.PI / 2], segments: 12 }), cyl(10, 10, 50, frame, [225, sh - 88, 40], { rot: [0, 0, Math.PI / 2], segments: 12 }))
+    // Back: hugs the sitter from side to side and fills the small of the back.
     const backH = back === 'high' ? 820 : 540
-    const bm = back === 'mesh' ? mat('fabric', color, { roughness: 0.7, opacity: 1 }) : seatM
     const backG = new THREE.Group()
-    backG.add(rbox(460, backH, 60, 40, bm, [0, backH / 2, 0]))
-    if (back === 'mesh') backG.add(rbox(480, backH + 20, 30, 15, frame, [0, backH / 2, -30]))
-    if (back === 'high') backG.add(rbox(300, 160, 90, 45, seatM, [0, backH - 60, 30]))
+    const curve = (q: THREE.Vector3) => {
+      const y = (q.y + backH / 2) / backH
+      q.z += 46 * Math.pow(Math.abs(q.x) / 235, 2) + 26 * Math.sin(Math.min(1, y * 1.5) * Math.PI) - 20
+    }
+    if (back === 'mesh') {
+      // A mesh stretched in a plastic frame, with a lumbar pad behind it.
+      const net = mat('mesh', color)
+      backG.add(upholstered(430, backH - 24, 8, net, [0, backH / 2, 0], { radius: 3, crown: 1, bulge: 0, slack: 0, shape: curve }))
+      const loop: [number, number, number][] = []
+      const hw = 222
+      const hh = backH / 2 - 8
+      const rr = 60
+      for (const [cx, cy, a0] of [[hw - rr, hh - rr, 0], [-hw + rr, hh - rr, 1], [-hw + rr, -hh + rr, 2], [hw - rr, -hh + rr, 3]] as const) {
+        for (let k = 0; k <= 4; k++) {
+          const t = ((a0 + k / 4) * Math.PI) / 2
+          const q = new THREE.Vector3(cx + Math.cos(t) * rr, cy + Math.sin(t) * rr, 0)
+          curve(q)
+          loop.push([q.x, q.y + backH / 2, q.z])
+        }
+        for (let k = 1; k < 4; k++) {
+          const vertical = a0 % 2 === 1
+          const q = vertical ? new THREE.Vector3(a0 === 1 ? -hw : hw, (hh - rr) * (1 - k / 2) * (a0 === 1 ? 1 : -1), 0) : new THREE.Vector3((hw - rr) * (1 - k / 2) * (a0 === 0 ? 1 : -1), a0 === 0 ? hh : -hh, 0)
+          curve(q)
+          loop.push([q.x, q.y + backH / 2, q.z])
+        }
+      }
+      backG.add(tube(loop, 12, frame, { closed: true, segments: 72, tension: 0.5 }))
+      const lumbar = (q: THREE.Vector3) => {
+        q.z += 46 * Math.pow(Math.abs(q.x) / 235, 2)
+      }
+      backG.add(upholstered(400, 90, 22, frame, [0, backH * 0.32, -8], { radius: 9, crown: 2, bulge: 2, slack: 0, shape: lumbar }))
+      backG.add(tube([[0, backH * 0.75, -28], [0, backH * 0.32, -34], [0, -10, -20]], 15, frame))
+    } else {
+      backG.add(upholstered(470, backH, 84, seatM, [0, backH / 2, 0], { radius: 32, crown: 12, slack: 3, piping: 'z', shape: curve }))
+      if (back === 'high') {
+        backG.add(pillow(300, 90, 170, seatM, [0, backH - 110, 62], { rot: [deg(90), 0, 0], draw: 0.03 }))
+      }
+      backG.add(upholstered(380, backH * 0.5, 26, frame, [0, backH * 0.3, -44], { radius: 10, crown: 3, slack: 0, shape: (q) => void (q.z += 46 * Math.pow(Math.abs(q.x) / 235, 2)) }))
+    }
     backG.position.set(0, sh + 50, -230)
     backG.rotation.x = deg(-8)
     g.add(backG)
-    g.add(panelOn(60, 160, 40, frame, 0, sh - 60, -230))
+    // The spine carrying the back curves up from under the seat.
+    g.add(tube([[0, sh - 92, -60], [0, sh - 92, -200], [0, sh - 40, -258], [0, sh + 70, -262]], 17, frame, { tension: 0.5 }))
     if (arms) {
       for (const s of [-1, 1]) {
         g.add(tube([[s * 230, sh - 40, -40], [s * 250, sh + 120, -60], [s * 250, sh + 200, 40]], 14, frame))
-        g.add(rbox(70, 30, 240, 14, mat('rubber', '#2b2b2b'), [s * 250, sh + 210, 30]))
+        g.add(upholstered(78, 32, 250, mat('rubber', '#2b2b2b'), [s * 250, sh + 210, 30], { grain: 'z', radius: 13, crown: 3, bulge: 3, slack: 0 }))
       }
     }
     return g
@@ -247,7 +301,7 @@ export const diningChair = defineAsset({
     const W = 420
     const D = 440
     const legT = isWood ? 34 : 18
-    const seat = isWood ? rbox(W, 40, D, 15, mat('fabric', seatColor), [0, sh - 20, 0]) : rbox(W, 25, D, 10, mat('wood', seatColor === '#d9d2c5' ? '#b8875a' : seatColor), [0, sh - 12, 0])
+    const seat = isWood ? upholstered(W, 46, D, mat('fabric', seatColor), [0, sh - 21, 0], { radius: 14, crown: 8, bulge: 2, slack: 1, piping: 'y' }) : rbox(W, 25, D, 10, mat('wood', seatColor === '#d9d2c5' ? '#b8875a' : seatColor), [0, sh - 12, 0])
     g.add(seat)
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) {
@@ -258,6 +312,9 @@ export const diningChair = defineAsset({
       g.add(panelOn(W - 20, 90, 22, fm, 0, sh + 280, -D / 2 + 22))
       g.add(panelOn(W - 20, 40, 22, fm, 0, sh + 120, -D / 2 + 22))
       for (const sz of [-1, 1]) g.add(panelOn(W - 60, 30, 20, fm, 0, sh * 0.35, sz * (D / 2 - 22)))
+      // Rails under the seat tie the legs together.
+      for (const sz of [-1, 1]) g.add(panelOn(W - 60, 55, 18, fm, 0, sh - 98, sz * (D / 2 - 24)))
+      for (const sx of [-1, 1]) g.add(panelOn(18, 55, D - 60, fm, sx * (W / 2 - 24), sh - 98, 0))
     } else {
       g.add(rbox(W - 4, 140, 18, 8, mat('wood', seatColor === '#d9d2c5' ? '#b8875a' : seatColor), [0, sh + 300, -D / 2 + 10]))
       for (const sx of [-1, 1]) g.add(panelOn(12, 12, D - 40, fm, sx * (W / 2 - 14), sh * 0.3, 0))
@@ -295,8 +352,8 @@ export const stool = defineAsset({
     const round = shape === 'round'
     if (kind === 'ottoman') {
       const fab = mat('fabric', color)
-      if (round) g.add(cyl(r, r, H - 20, fab, [0, 20 + (H - 20) / 2, 0], { segments: 40 }), cyl(r - 15, r - 15, 20, mat('wood', frame), [0, 10, 0], { segments: 32 }))
-      else g.add(rbox(size, H - 20, size, 40, fab, [0, 20 + (H - 20) / 2, 0]), panelOn(size - 40, 20, size - 40, mat('wood', frame), 0, 0, 0, { edge: 2 }))
+      if (round) g.add(roundCushion(r, H - 20, fab, [0, 20 + (H - 20) / 2, 0], { radius: 26, crown: 14, flatBottom: true }), cyl(r - 15, r - 15, 20, mat('wood', frame), [0, 10, 0], { segments: 32 }))
+      else g.add(upholstered(size, H - 20, size, fab, [0, 20 + (H - 20) / 2, 0], { radius: 24, crown: 14, bulge: 4, piping: 'y' }), panelOn(size - 40, 20, size - 40, mat('wood', frame), 0, 0, 0, { edge: 2 }))
       return g
     }
     const wood = frame === '#2b2b2e' || frame === '#d7d9dc' ? mat('powder', frame) : mat('wood', frame)

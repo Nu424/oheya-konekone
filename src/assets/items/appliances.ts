@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { mat } from '../../three/materials'
+import { mat, printedMat } from '../../three/materials'
+import { drawnTexture } from '../../three/textures'
 import { box, cyl, deg, group, lathe, merged, panel, panelOn, tube } from '../kit'
 import { p } from '../params'
 import { hollowBox, hollowCylinder } from '../parts'
@@ -47,14 +48,16 @@ export const microwave = defineAsset({
     g.add(cyl(doorW * 0.2, doorW * 0.2, 8, mat('plastic', '#5a5a5a'), [dx, 26, -10], { open: true, segments: 32 }))
     g.add(panelOn(40, 3, 30, mat('emissive', '#fff3dc', { intensity: open > 0.05 ? 1.5 : 0.05 }), dx + doorW * 0.3, H - 24, -D / 2 + 60, { edge: 1 }))
     g.add(panelOn(panelW - 6, H - 22, 6, dark, W / 2 - panelW / 2 - 3, 15, D / 2 - 20 + 3, { edge: 2 }))
-    g.add(box(panelW * 0.6, 22, 1, mat('screen', '#0c0f12'), [W / 2 - panelW / 2 - 3, H - 50, D / 2 - 10.5]))
-    g.add(box(panelW * 0.5, 14, 1, mat('emissive', '#7fd6a8', { intensity: 0.8 }), [W / 2 - panelW / 2 - 3, H - 50, D / 2 - 9.8]))
-    for (let i = 0; i < 4; i++) g.add(panel(panelW * 0.55, 12, 4, mat('plastic', '#3a3b3e'), [W / 2 - panelW / 2 - 3, H * 0.6 - i * 24, D / 2 - 9], { edge: 2 }))
+    const print = new THREE.Mesh(new THREE.PlaneGeometry(panelW * 0.78, H * 0.62), microPanel(size))
+    print.position.set(W / 2 - panelW / 2 - 3, H * 0.6, D / 2 - 13)
+    g.add(print)
     g.add(cyl(18, 18, 8, mat('chrome', '#cfd2d5'), [W / 2 - panelW / 2 - 3, 50, D / 2 - 7], { rot: [Math.PI / 2, 0, 0], segments: 24 }))
     const leaf = new THREE.Group()
     const dh = H - 22
     leaf.add(panelOn(doorW, dh, 10, body, 0, 0, 5, { edge: 3 }))
-    leaf.add(panelOn(doorW * 0.72, dh * 0.64, 2, mat('glass', '#14171b', { opacity: 0.85 }), -doorW * 0.06, dh * 0.18, 10.5, { edge: 2 }))
+    // The window: black glass, its perforated screen a shade lighter behind it.
+    leaf.add(panelOn(doorW * 0.8, dh * 0.76, 3, mat('gloss', '#121316', { roughness: 0.12 }), -doorW * 0.06, dh * 0.12, 9.5, { edge: 1.2 }))
+    leaf.add(panelOn(doorW * 0.62, dh * 0.52, 0.6, mat('gloss', '#26282c', { roughness: 0.25 }), -doorW * 0.06, dh * 0.24, 12.8, { edge: 0 }))
     // Handle: a vertical grip on side-opening doors, a bar on top for drop-down doors.
     if (door === 'side') leaf.add(panelOn(16, dh * 0.7, 14, body, doorW / 2 - 16, dh * 0.15, 14, { edge: 5 }))
     else leaf.add(panelOn(doorW * 0.7, 16, 14, body, 0, dh - 30, 14, { edge: 5 }))
@@ -72,6 +75,36 @@ export const microwave = defineAsset({
     return g
   },
 })
+
+/** The printed control panel: a clock, a column of keys and the dial's ticks. */
+function microPanel(size: string) {
+  const keys = size === 'oven' ? ['あたため', 'オーブン', 'グリル', '解凍', 'とりけし'] : ['あたため', '飲みもの', '解凍', 'とりけし']
+  return printedMat(
+    `micro-${size}`,
+    drawnTexture(`micro-${size}`, 192, 384, (ctx, w, h) => {
+      ctx.fillStyle = '#17181b'
+      ctx.fillRect(0, 0, w, h)
+      ctx.fillStyle = '#0a120f'
+      ctx.fillRect(16, 14, w - 32, 70)
+      ctx.fillStyle = '#8fe8bd'
+      ctx.font = 'bold 54px monospace'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('12:30', w / 2, 51)
+      const step = (h - 110) / keys.length
+      keys.forEach((k, i) => {
+        const y = 104 + i * step
+        ctx.strokeStyle = i ? '#6d7075' : '#e8835c'
+        ctx.lineWidth = 2
+        ctx.strokeRect(20, y, w - 40, step - 12)
+        ctx.fillStyle = '#d9dcdf'
+        ctx.font = '24px sans-serif'
+        ctx.fillText(k, w / 2, y + (step - 12) / 2 + 1)
+      })
+    }),
+    'gloss',
+  )
+}
 
 function microSize(size: string): [number, number, number] {
   return size === 'oven' ? [490, 345, 420] : [460, 280, 350]
@@ -230,12 +263,15 @@ export const toaster = defineAsset({
     const rack: THREE.Mesh[] = []
     for (let x = -chamberW / 2 + 30; x < chamberW / 2 - 20; x += 18) rack.push(cyl(1.5, 1.5, D - 40, steel, [-W / 2 + chamberW / 2 + x, 80, 0], { rot: [Math.PI / 2, 0, 0], segments: 6 }))
     g.add(merged(rack, steel, { castShadow: false }))
-    for (const y of [30, 190]) g.add(cyl(5, 5, chamberW - 30, mat('emissive', open ? '#ff8a3d' : '#5a4a40', { intensity: open ? 0.6 : 0.05 }), [-W / 2 + chamberW / 2, y, -40], { rot: [0, 0, Math.PI / 2], segments: 10 }))
+    for (const y of [30, 190]) g.add(cyl(5, 5, chamberW - 30, mat('emissive', '#ff8a3d', { intensity: open ? 0.6 : 0.3 }), [-W / 2 + chamberW / 2, y, -40], { rot: [0, 0, Math.PI / 2], segments: 10 }))
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(cyl(8, 8, 8, mat('rubber', '#2a2a2a'), [sx * 150, 4, sz * 110], { segments: 12 }))
     // Drop-down glass door with its handle.
     const door = new THREE.Group()
-    door.add(panelOn(chamberW - 6, 190, 8, body, 0, 0, 4, { edge: 3 }))
-    door.add(panelOn(chamberW - 50, 140, 2, mat('glass', '#14171b', { opacity: 0.7 }), 0, 20, 8.5, { edge: 2 }))
+    // A real window: a frame of four rails around smoked glass, the rack and the heaters showing through.
+    const dw = chamberW - 6
+    door.add(panelOn(dw, 24, 8, body, 0, 0, 4, { edge: 2 }), panelOn(dw, 40, 8, body, 0, 150, 4, { edge: 2 }))
+    for (const s of [-1, 1]) door.add(panelOn(22, 126, 8, body, s * (dw / 2 - 11), 24, 4, { edge: 0 }))
+    door.add(panelOn(dw - 40, 130, 2, mat('glass', '#3a2f28', { opacity: 0.32 }), 0, 22, 4, { edge: 0 }))
     door.add(panelOn(chamberW - 60, 12, 14, mat('stainless', '#c9ccd0'), 0, 165, 12, { edge: 5 }))
     const pivot = new THREE.Group()
     pivot.position.set(-W / 2 + chamberW / 2, 14, D / 2)

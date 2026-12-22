@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { mat, SWATCHES } from '../../three/materials'
-import { HEADLESS, rng } from '../../three/textures'
-import { cyl, deg, extrude, group, lathe, panelOn, rbox, roundedRect, tube } from '../kit'
+import { HEADLESS, rng, pileTexture } from '../../three/textures'
+import { cyl, deg, extrude, group, lathe, panelOn, roundedRect, tube } from '../kit'
 import { p } from '../params'
+import { drapery, pillow, roundCushion } from '../soft'
 import { defineAsset } from '../types'
 
 // ---------------------------------------------------------------------------
@@ -114,6 +115,9 @@ export const rug = defineAsset({
     const tex = rugTexture(pattern, color, accent, round)
     const m = new THREE.MeshPhysicalMaterial({
       map: tex,
+      // The pile: woven loops on a flat rug, long tufts on a shaggy one, at their real size whatever the rug's.
+      bumpMap: pileTexture(pile === 'shaggy', W, D),
+      bumpScale: pile === 'shaggy' ? 6 : 1.6,
       roughness: 1,
       sheen: pile === 'shaggy' ? 1 : 0.5,
       sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.3),
@@ -139,25 +143,6 @@ export const rug = defineAsset({
 
 // ---------------------------------------------------------------------------
 // Curtain
-
-function pleatPanel(w: number, h: number, folds: number, depth: number, m: THREE.Material) {
-  const segX = Math.max(24, Math.round(folds * 8))
-  const geo = new THREE.PlaneGeometry(w, h, segX, 6)
-  const pos = geo.attributes.position as THREE.BufferAttribute
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const t = (x / w + 0.5) * folds * Math.PI * 2
-    // Pleats are deeper at the hem, slightly flared.
-    const amp = depth * (0.85 + 0.15 * (0.5 - y / h))
-    pos.setZ(i, Math.sin(t) * amp)
-  }
-  geo.computeVertexNormals()
-  const mesh = new THREE.Mesh(geo, m)
-  mesh.castShadow = true
-  mesh.receiveShadow = true
-  return mesh
-}
 
 export const curtain = defineAsset({
   type: 'curtain',
@@ -194,7 +179,7 @@ export const curtain = defineAsset({
     const folds = Math.max(3, Math.round(half / 160))
     const amp = 18 + (half / pw) * 14
     for (const s of [-1, 1]) {
-      const drape = pleatPanel(pw, H, folds, Math.min(amp, 70), fab)
+      const drape = drapery(pw, H, folds, Math.min(amp, 70), fab)
       drape.position.set(s * (W / 2 + 30 - pw / 2), H / 2, -15)
       g.add(drape)
     }
@@ -204,7 +189,7 @@ export const curtain = defineAsset({
       laceM.transparent = true
       laceM.opacity = 0.55
       laceM.depthWrite = false
-      const lp = pleatPanel(W + 40, H - 30, Math.round(W / 110), 14, laceM)
+      const lp = drapery(W + 40, H - 30, Math.round(W / 110), 14, laceM)
       lp.position.set(0, H / 2 + 15, -55)
       lp.castShadow = false
       lp.userData.noShadow = true
@@ -279,7 +264,7 @@ export const roomDivider = defineAsset({
     const folds = Math.max(3, Math.round(share / 160))
     const amp = 18 + (share / pw) * 14
     for (const s of panels) {
-      const d = pleatPanel(pw, drop, folds, Math.min(amp, 70), fab)
+      const d = drapery(pw, drop, folds, Math.min(amp, 70), fab)
       const edge = panels.length === 2 ? s * (W / 2 + 10) : s * (W / 2 + 10)
       d.position.set(edge - s * (pw / 2), hem - drop / 2, 0)
       if (lace) {
@@ -304,23 +289,29 @@ function leafShape(len: number, wid: number, kind: 'heart' | 'oval' | 'sword' | 
     s.closePath()
     return s
   }
-  const lobe = kind === 'heart' || kind === 'split' ? wid * 0.15 : 0
+  if (kind === 'split') {
+    // Monstera: a heart whose edge is cut in towards the midrib between the side veins.
+    const half: [number, number][] = [[wid * 0.06, len * 0.03], [wid * 0.2, -len * 0.05], [wid * 0.36, -len * 0.02], [wid * 0.47, len * 0.1]]
+    const edge = (t: number): [number, number] => [(wid / 2) * Math.pow(Math.cos((t * Math.PI) / 2), 0.62), len * (0.18 + 0.82 * t)]
+    for (let i = 0; i < 4; i++) {
+      const t = 0.04 + i * 0.215
+      half.push(edge(t), edge(t + 0.07), edge(t + 0.14))
+      const [x, y] = edge(t + 0.165)
+      if (i < 3) half.push([x * 0.42, y - len * 0.045], [x * 0.38, y - len * 0.02])
+    }
+    s.moveTo(0, len * 0.06)
+    for (const [x, y] of half) s.lineTo(x, y)
+    s.lineTo(0, len)
+    for (const [x, y] of half.reverse()) s.lineTo(-x, y)
+    s.closePath()
+    return s
+  }
+  const lobe = kind === 'heart' ? wid * 0.15 : 0
   s.moveTo(0, lobe * 0.6)
   s.bezierCurveTo(-wid * 0.15, -lobe, -wid * 0.62, len * 0.05, -wid * 0.5, len * 0.45)
   s.bezierCurveTo(-wid * 0.4, len * 0.8, -wid * 0.1, len * 0.95, 0, len)
   s.bezierCurveTo(wid * 0.1, len * 0.95, wid * 0.4, len * 0.8, wid * 0.5, len * 0.45)
   s.bezierCurveTo(wid * 0.62, len * 0.05, wid * 0.15, -lobe, 0, lobe * 0.6)
-  if (kind === 'split') {
-    // Monstera fenestrations as holes
-    for (const side of [-1, 1])
-      for (let i = 0; i < 3; i++) {
-        const h = new THREE.Path()
-        const y = len * (0.3 + i * 0.18)
-        const x = side * wid * (0.22 + i * 0.02)
-        h.absellipse(x, y, wid * 0.09, len * 0.035, 0, Math.PI * 2, false, side * 0.6)
-        s.holes.push(h)
-      }
-  }
   return s
 }
 
@@ -390,7 +381,9 @@ export const plant = defineAsset({
     g.add(cyl(potR * 0.88, potR * 0.88, 10, mat('matte', '#4a3a2c', { roughness: 1 }), [0, potH - 15, 0]))
 
     const leafGreen = kind === 'olive' ? '#7f9a6a' : kind === 'sansevieria' ? '#4f6e45' : '#3f6b3a'
-    const lm = mat('leaf', leafGreen)
+    // New leaves are paler than old ones; every leaf gets one of three greens.
+    const greens = [leafGreen, '#' + new THREE.Color(leafGreen).multiplyScalar(0.78).getHexString(), '#' + new THREE.Color(leafGreen).lerp(new THREE.Color('#9fc46a'), 0.35).getHexString()]
+    const tone = () => mat('leaf', greens[Math.floor(r() * 3)], kind === 'olive' ? {} : { roughness: 0.4 })
     const stemM = mat('matte', kind === 'umbellata' || kind === 'olive' ? '#7a634d' : '#4f6e3a')
     const top = H - potH
 
@@ -416,7 +409,7 @@ export const plant = defineAsset({
         const stemTop: [number, number, number] = [Math.cos(a) * reach * 0.6, potH + top * (0.45 + r() * 0.45), Math.sin(a) * reach * 0.6]
         g.add(tube([[0, potH - 10, 0], [stemTop[0] * 0.4, (potH + stemTop[1]) / 2, stemTop[2] * 0.4], stemTop], 7, stemM))
         const len = Math.min(420, top * 0.45) * (0.7 + r() * 0.4)
-        const leaf = leafMesh(leafShape(len, len * 0.95, len > 200 ? 'split' : 'heart'), len, len * 0.3, lm)
+        const leaf = leafMesh(leafShape(len, len * 0.95, len > 200 ? 'split' : 'heart'), len, len * 0.3, tone())
         leaf.position.set(...stemTop)
         leaf.rotation.order = 'YXZ'
         leaf.rotation.set(-deg(55 + r() * 25), -a + Math.PI / 2, 0)
@@ -439,7 +432,7 @@ export const plant = defineAsset({
       const rr = crownR * (0.55 + r() * 0.45)
       const pos: [number, number, number] = [Math.sin(ph) * Math.cos(th) * rr, crownY + Math.cos(ph) * rr * 0.75, Math.sin(ph) * Math.sin(th) * rr]
       const len = kind === 'olive' ? 70 + r() * 20 : Math.min(320, top * 0.24) * (0.7 + r() * 0.4)
-      const leaf = leafMesh(leafShape(len, kind === 'olive' ? len * 0.25 : len * 0.95, kind === 'olive' ? 'oval' : 'heart'), len, len * 0.2, lm)
+      const leaf = leafMesh(leafShape(len, kind === 'olive' ? len * 0.25 : len * 0.95, kind === 'olive' ? 'oval' : 'heart'), len, len * 0.2, tone())
       leaf.position.set(...pos)
       leaf.lookAt(pos[0] * 3, pos[1] + crownR, pos[2] * 3)
       leaf.rotateX(deg(70))
@@ -681,8 +674,15 @@ export const cushion = defineAsset({
   },
   build({ kind, size, color }) {
     const m = mat('fabric', color)
-    if (kind === 'round') return group(cyl(size / 2, size / 2, 120, m, [0, 60, 0], { segments: 40 }))
-    if (kind === 'square') return group(rbox(size, size * 0.3, size, size * 0.14, m, [0, size * 0.15, 0]))
-    return group(rbox(size, 70, size * 1.06, 32, m, [0, 35, 0]))
+    if (kind === 'round') return group(roundCushion(size / 2, 120, m, [0, 60, 0], { radius: 45, button: true }))
+    if (kind === 'square') return group(pillow(size, size * 0.34, size, m, [0, size * 0.17, 0], { draw: 0.07 }))
+        // Zabuton: thin and flat with a stitch in the middle and a tassel on every corner.
+    const D = size * 1.06
+    const g = group(pillow(size, 76, D, m, [0, 38, 0], { draw: 0.025, plump: 0.3 }))
+    for (const s of [-1, 1]) {
+      g.add(tube([[-14, 74, s * -14], [0, 77, 0], [14, 74, s * 14]], 1.6, m, { segments: 6 }))
+      for (const t of [-1, 1]) for (let i = 0; i < 3; i++) g.add(tube([[s * (size / 2 - 6), 38, t * (D / 2 - 6)], [s * (size / 2 - 4 - i * 9), 12, t * (D / 2 - 22 + i * 9)]], 1.8, m, { segments: 4 }))
+    }
+    return g
   },
 })

@@ -3,6 +3,7 @@ import { mat, SWATCHES } from '../../three/materials'
 import { rng } from '../../three/textures'
 import { boxOn, cyl, deg, group, merged, panelOn, rbox } from '../kit'
 import { p } from '../params'
+import { garment } from '../soft'
 import { adjuster, caster, HANDLE_LABELS, type HandleKind } from '../parts'
 import {
   BASE_LABELS,
@@ -356,29 +357,25 @@ function hangOnRail(usable: number, railY: number, n: number, kind: LaundryKind,
   const hook = mat('metal', '#c9ccd0')
   for (let i = 0; i < n; i++) {
     const x = n === 1 ? 0 : -usable / 2 + (usable / (n - 1)) * i + (rr() - 0.5) * 20
-    const fab = mat('fabric', CLOTHES[Math.floor(rr() * CLOTHES.length)])
+    const fab = mat('fabric', CLOTHES[Math.floor(rr() * CLOTHES.length)], { side: THREE.DoubleSide })
     const hang = new THREE.Group()
     const pick = kind === 'clothes' ? 'coat' : i % 4 === 1 ? 'towel' : i % 4 === 3 ? 'pinch' : 'shirt'
     if (pick === 'coat') {
       const long = rr() < 0.3
       const ch = long ? 950 + rr() * 200 : 600 + rr() * 150
       const cw = 420 + rr() * 80
-      hang.add(rbox(55, ch, cw, 22, fab, [0, -ch / 2 - 60, 0]))
-      // shoulders
-      hang.add(rbox(60, 60, cw + 60, 28, fab, [0, -80, 0]))
+      const coat = garment({ width: cw + 40, length: ch, thick: 58, sleeve: Math.min(600, ch * 0.8), cuff: 14 }, fab, i * 1.7)
+      coat.position.y = -58
+      hang.add(coat)
       // hanger hook
       hang.add(cyl(4, 4, 70, hook, [0, -30, 0]))
     } else if (pick === 'shirt') {
       // A T-shirt on a hanger: a thin body and short sleeves angled down.
       const ch = 640 + rr() * 80
       const cw = 470 + rr() * 50
-      hang.add(rbox(18, ch, cw, 8, fab, [0, -ch / 2 - 70, 0]))
-      for (const s of [-1, 1]) {
-        const sl = rbox(14, 170, 130, 6, fab)
-        sl.position.set(0, -140, s * (cw / 2 + 25))
-        sl.rotation.x = -s * 0.6
-        hang.add(sl)
-      }
+      const shirt = garment({ width: cw, length: ch, thick: 30, sleeve: 190, cuff: 40 }, fab, i * 2.3)
+      shirt.position.y = -58
+      hang.add(shirt)
       hang.add(cyl(3, 3, 60, hook, [0, -30, 0]))
       hang.add(cyl(3, 3, cw - 40, hook, [0, -62, 0], { rot: [Math.PI / 2, 0, 0], segments: 6 }))
     } else if (pick === 'towel') {

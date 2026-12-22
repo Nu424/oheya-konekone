@@ -1,39 +1,35 @@
 import * as THREE from 'three'
 import { mat, SWATCHES } from '../../three/materials'
-import { cyl, group, panelOn, rbox } from '../kit'
+import { cyl, deg, group, panelOn } from '../kit'
+import { duvet, pillow, upholstered } from '../soft'
 import { p } from '../params'
 import { defineAsset } from '../types'
 
 const MATTRESS_W = { single: 970, semiDouble: 1200, double: 1400, queen: 1600 } as const
 
-/** Duvet that drapes over the mattress: a soft slab plus a folded-back band at the head end. */
-function duvet(width: number, length: number, topY: number, thickness: number, color: string) {
-  const fab = mat('fabric', color)
-  const g = new THREE.Group()
-  const drop = Math.min(thickness + 40, 260)
-  // Main body: wider than the mattress and extending down the sides.
-  g.add(rbox(width + 90, drop + 50, length, 45, fab, [0, topY + 50 - (drop + 50) / 2, 0], { grain: 'z' }))
-  // Folded band
-  g.add(rbox(width + 96, 70, 180, 35, fab, [0, topY + 70, -length / 2 + 90], { grain: 'x' }))
-  return g
-}
+/** The inside of a duvet cover: the same colour, paler. */
+const reverseSide = (color: string) => '#' + new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.5).getHexString()
 
 /** Mattress, pillows and duvet on a deck at `deck` (mm). Returns the height of the mattress top. `foot` is how far the duvet hangs past the mattress. */
 function bedding(g: THREE.Group, o: { mw: number; length: number; deck: number; mattress: number; sheetColor: string; beddingColor: string; duvet: boolean; foot?: number }) {
   const { mw, length, deck, mattress: mt } = o
   const sheet = mat('fabric', o.sheetColor)
-  g.add(rbox(mw, mt, length, Math.min(50, mt / 2 - 1), sheet, [0, deck + mt / 2, 0], { grain: 'z' }))
+  g.add(upholstered(mw, mt, length, sheet, [0, deck + mt / 2, 0], { grain: 'z', radius: Math.min(45, mt * 0.3), crown: 4, bulge: 3, slack: 2, piping: 'y' }))
   const top = deck + mt
   const pillows = mw >= 1400 ? 2 : 1
   const pw = Math.min(630, mw / pillows - 60)
   for (let i = 0; i < pillows; i++) {
     const x = pillows === 1 ? 0 : (i - 0.5) * (pw + 30)
-    g.add(rbox(pw, 120, 420, 55, sheet, [x, top + 50, -length / 2 + 260], { grain: 'x' }))
+    // Propped up a little towards the headboard.
+    g.add(pillow(pw, 150, 420, sheet, [x, top + 62, -length / 2 + 245], { rot: [deg(7), deg(i ? -2 : 2), 0] }))
   }
   if (o.duvet) {
-    const dl = length * 0.74
-    const d = duvet(mw, dl, top, mt, o.beddingColor)
-    d.position.z = length / 2 - dl / 2 + (o.foot ?? 30)
+    const d = duvet(
+      { width: mw, length: length * 0.72, loft: 48, drop: Math.min(mt + 40, 260), side: 45, foot: o.foot ?? 30, fold: 230 },
+      mat('fabric', o.beddingColor),
+      mat('fabric', reverseSide(o.beddingColor)),
+    )
+    d.position.set(0, top, length / 2)
     g.add(d)
   }
   return top
@@ -138,7 +134,7 @@ export const bed = defineAsset({
       }
     }
 
-    const top = bedding(g, { mw, length, deck, mattress: mt, sheetColor, beddingColor, duvet: hasDuvet, foot: frame === 'wood' ? 22 : 30 }) // tucked behind the foot rail
+    const top = bedding(g, { mw, length, deck, mattress: mt, sheetColor, beddingColor, duvet: hasDuvet, foot: frame === 'wood' ? 22 : frame === 'steel' ? 30 : 37 }) // tucked behind the foot rail
 
     // Headboard
     if (headboard !== 'none' && frame === 'steel') {
@@ -187,14 +183,17 @@ export const futon = defineAsset({
     const g = group()
     if (folded) {
       const fl = length / 3
-      for (let i = 0; i < 3; i++) g.add(rbox(width, thickness, fl, thickness * 0.45, fab, [0, thickness * (i + 0.5), 0], { grain: 'x' }))
-      for (let i = 0; i < 2; i++) g.add(rbox(width + 40, 70, fl + 20, 30, cover, [0, thickness * 3 + 35 + i * 70, 0], { grain: 'x' }))
-      g.add(rbox(560, 110, 360, 50, fab, [0, thickness * 3 + 140 + 55, 0]))
+      for (let i = 0; i < 3; i++) g.add(upholstered(width, thickness, fl, fab, [0, thickness * (i + 0.5), 0], { grain: 'x', radius: thickness * 0.45, crown: 3, slack: 6 }))
+      for (let i = 0; i < 2; i++) g.add(upholstered(width + 40, 70, fl + 20, cover, [0, thickness * 3 + 35 + i * 70, 0], { grain: 'x', radius: 32, crown: 5, slack: 10 }))
+      g.add(pillow(560, 120, 360, fab, [0, thickness * 3 + 140 + 50, 0]))
       return g
     }
-    g.add(rbox(width, thickness, length, thickness * 0.45, fab, [0, thickness / 2, 0], { grain: 'z' }))
-    g.add(rbox(width + 40, 60, length * 0.72, 28, cover, [0, thickness + 25, length * 0.14], { grain: 'z' }))
-    g.add(rbox(560, 110, 360, 50, fab, [0, thickness + 50, -length / 2 + 230]))
+    g.add(upholstered(width, thickness, length, fab, [0, thickness / 2, 0], { grain: 'z', radius: thickness * 0.45, crown: 5, slack: 6, piping: 'y' }))
+    // The cover spreads over the futon and ends in soft folds just above the floor.
+    const over = duvet({ width, length: length * 0.7, loft: 44, drop: thickness - 6, side: 48, foot: 20, fold: 200 }, cover, mat('fabric', reverseSide(coverColor)))
+    over.position.set(0, thickness, length / 2)
+    g.add(over)
+    g.add(pillow(560, 120, 360, fab, [0, thickness + 50, -length / 2 + 215]))
     return g
   },
 })

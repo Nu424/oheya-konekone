@@ -101,23 +101,30 @@ function cached(key: string, make: () => THREE.Texture) {
 }
 
 /**
- * Wood grain tint map: near-white with darker growth lines running along U.
- * Multiply with material.color to get any wood tone. Covers 1 m per repeat.
+ * Wood grain tint map: near-white with darker growth lines running along U. Multiply with material.color to get
+ * any wood tone. Covers 1 m per repeat; every part starts at its own place in it (`kit.ts`), so no two boards match.
+ *
+ * Drawn as a real flat-sawn board: the rings of a slightly wavy trunk cut by a plane. Where the plane passes close
+ * to the heart the lines open into long arches ("cathedrals"), away from it they run straight and close together.
  */
 export function woodGrain() {
   return cached('woodGrain', () => {
-    // Fibres run along U. Stretch noise along U so it reads as long straight grain,
-    // with gently drifting growth lines and a few darker streaks.
-    const warp = fbm(11, 2, 3)
+    const wander = fbm(11, 2, 3)
+    const drift = fbm(14, 3, 3)
     const fibres = fbm(12, 4, 4)
     const fine = fbm(13, 8, 3)
     const c = grayCanvas(1024, (u, v) => {
-      const w = warp(u, v) * 1.2
-      const lines = Math.sin((v * 22 + w) * Math.PI * 2)
-      const growth = Math.pow(0.5 + 0.5 * lines, 3) // thin dark late-wood lines
-      const streak = fibres(u * 0.25, v * 2)
-      const pores = fine(u * 0.5, v * 4)
-      return 0.97 - growth * 0.07 - (streak - 0.5) * 0.12 - (pores - 0.5) * 0.06
+      // Two hearts per metre; `x` is the distance across from the nearest, `depth` how far the cut is above it.
+      const x = Math.abs(((v * 2 + (wander(u, v) - 0.5) * 0.12 + 1) % 1) - 0.5) * 0.5
+      const depth = 0.05 + 0.045 * Math.sin(u * Math.PI * 2 + 1.1) + 0.03 * Math.sin(u * Math.PI * 4 + v * 6.283)
+      const ring = Math.sqrt(x * x + depth * depth) * 74 + (drift(u, v) - 0.5) * 2.2
+      const f = ring - Math.floor(ring)
+      // Early wood darkens slowly into a thin late-wood line, then starts pale again.
+      const growth = Math.pow(f, 2.6) * (1 - Math.max(0, (f - 0.93) / 0.07))
+      const strength = 0.55 + 0.45 * drift(u * 0.5, v)
+      const streak = fibres(u * 0.25, v * 3)
+      const pores = fine(u * 0.5, v * 8)
+      return 0.985 - growth * 0.13 * strength - (streak - 0.5) * 0.13 - (pores - 0.5) * 0.07
     })
     return toTexture(c, true)
   })
@@ -137,6 +144,72 @@ export function fabricWeave() {
     })
     const t = toTexture(c, true)
     t.repeat.set(8, 8)
+    return t
+  })
+}
+
+/** Height map of a rug's pile (linear) for UVs that run 0..1 over w × d mm. */
+export function pileTexture(shaggy: boolean, w: number, d: number) {
+  return cached(`pile-${shaggy}-${w}-${d}`, () => {
+    const base = cached(`pile-${shaggy}`, () => {
+      const c = canvas(512)
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#555'
+      ctx.fillRect(0, 0, 512, 512)
+      const r = rng(91)
+      if (shaggy) {
+        // Tufts lying in every direction, each bright at the tip. Drawn again across the border so it tiles.
+        ctx.lineCap = 'round'
+        for (let i = 0; i < 2600; i++) {
+          const x = r() * 512
+          const y = r() * 512
+          const a = r() * Math.PI * 2
+          const l = 14 + r() * 22
+          for (const ox of [0, -512, 512])
+            for (const oy of [0, -512, 512]) {
+              const X = x + ox
+              const Y = y + oy
+              if (X < -40 || Y < -40 || X > 552 || Y > 552) continue
+              const g = ctx.createLinearGradient(X, Y, X + Math.cos(a) * l, Y + Math.sin(a) * l)
+              g.addColorStop(0, 'rgba(40,40,40,.7)')
+              g.addColorStop(1, `rgba(255,255,255,${0.35 + r() * 0.5})`)
+              ctx.strokeStyle = g
+              ctx.lineWidth = 3 + r() * 3
+              ctx.beginPath()
+              ctx.moveTo(X, Y)
+              ctx.lineTo(X + Math.cos(a) * l, Y + Math.sin(a) * l)
+              ctx.stroke()
+            }
+        }
+      } else
+        for (let y = 0; y < 64; y++)
+          for (let x = 0; x < 64; x++) {
+            const l = 120 + r() * 110
+            ctx.fillStyle = `rgb(${l},${l},${l})`
+            ctx.beginPath()
+            ctx.ellipse(x * 8 + 4, y * 8 + 4, 3.8, 2.7, (x + y) % 2 ? 0.5 : -0.5, 0, 7)
+            ctx.fill()
+          }
+      return toTexture(c, false)
+    })
+    const t = base.clone()
+    t.repeat.set(w / 260, d / 260)
+    t.needsUpdate = true
+    return t
+  })
+}
+
+/** Stretched office-chair mesh (alpha): open cells about 4 mm wide. */
+export function netAlpha() {
+  return cached('netAlpha', () => {
+    const c = grayCanvas(256, (u, v) => {
+      const row = Math.floor(v * 16)
+      const x = (u * 16 + (row % 2) * 0.5) % 1
+      const y = (v * 16) % 1
+      return Math.hypot((x - 0.5) * 1.05, (y - 0.5) * 1.3) < 0.4 ? 0.12 : 1
+    })
+    const t = toTexture(c, false)
+    t.repeat.set(16, 16)
     return t
   })
 }
