@@ -18,6 +18,7 @@ import { PhotoMode } from './PhotoMode'
 import { registerScreenToFloor } from '../editor/commands'
 import { PERF_PANEL } from '../perf/store'
 import { PerfProbe } from '../perf/PerfProbe'
+import { refineState } from './render/StillRefine'
 import { MotionQuality } from './render/MotionQuality'
 import { WalkRig } from './WalkRig'
 import { PLAN_DRAG, PlanHandles } from './PlanHandles'
@@ -30,6 +31,8 @@ declare global {
     __oheya?: {
       frames: number
       ready: boolean
+      /** Progress of the still picture (src/three/render/StillRefine.ts). */
+      refine?: { enabled: boolean; target: number; samples: number; done: boolean }
       /** Dev builds only: room point (mm) → client pixel, for scripted checks that need to aim the mouse. */
       project?: (x: number, y: number, z: number) => { x: number; y: number }
       /** With ?perf: renderer state and edit commands for scripted checks (src/perf/PerfProbe.tsx). */
@@ -50,6 +53,7 @@ function FrameProbe() {
         clearInterval(id)
         const p = (window.__oheya ??= { frames: 0, ready: false })
         p.ready = true
+        p.refine = refineState
       }
     }, 100)
     return () => clearInterval(id)

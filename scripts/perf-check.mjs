@@ -2,6 +2,7 @@
 // Regression checks for the rendering optimisations in docs/PERFORMANCE.md, with headless Chromium:
 //   A-3  dragging furniture does not relink any shader
 //   B-1  while dragging, only the composer shrinks (the canvas keeps its size); releasing restores it
+//   B-4  the still picture finishes, compiles nothing, and restarts when anything is drawn
 //   A-2  after furniture moves, the shadow map is current (forcing a redraw changes no pixel)
 // Exits with code 1 when a check fails.
 import { existsSync } from 'node:fs'
@@ -9,7 +10,7 @@ import { chromium } from 'playwright-core'
 
 const template = process.argv[2] ?? '1k-6'
 const base = process.env.BASE_URL ?? 'http://localhost:5173'
-const exe = [process.env.CHROMIUM, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'].find((p) => p && existsSync(p))
+const exe = [process.env.CHROMIUM, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/opt/pw-browsers/chromium', '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'].find((p) => p && existsSync(p))
 const gl = process.env.SHOT_GPU ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 
 const browser = await chromium.launch({ executablePath: exe, args: gl })
@@ -29,6 +30,7 @@ const results = await page.evaluate(async () => {
     const target = window.__oheya.frames + n
     for (let t = 0; window.__oheya.frames < target && t < 20000; t += 50) await wait(50)
   }
+  P.refine.target = 3 // the full 16 take minutes in software
   const ctx = gl.getContext()
   let links = 0
   const link = ctx.linkProgram.bind(ctx)
@@ -67,6 +69,26 @@ const results = await page.evaluate(async () => {
   out.during = during[during.length - 1]
   out.released = sizes()
 
+  // Still picture: it finishes on its own, compiles nothing, keeps the camera, and any frame starts it over.
+  const settled = async () => {
+    for (let t = 0; !P.refine.done && t < 60000; t += 100) await wait(100)
+    return P.refine.done
+  }
+  const cam = P.three().camera
+  const proj = cam.projectionMatrix.toArray().join()
+  await settled()
+  links = 0
+  invalidate()
+  await frames(1)
+  out.refineReset = !P.refine.done && P.refine.samples < 3
+  out.refineDone = await settled()
+  out.refineSamples = P.refine.samples
+  out.refineLinks = links
+  out.refineCamera = cam.projectionMatrix.toArray().join() === proj && !cam.view?.enabled
+  // The checks below compare single frames.
+  P.refine.enabled = false
+  invalidate()
+
   // Shadow map: wait for the last frames, grab the canvas, force a shadow redraw, grab again.
   await frames(3)
   const grab = () => canvas.toDataURL('image/png')
@@ -83,6 +105,9 @@ const checks = [
   ['ドラッグ中もキャンバスの大きさは同じ (B-1)', results.during.canvas === results.rest.canvas, `${results.rest.canvas} → ${results.during.canvas}`],
   ['ドラッグ中はコンポーザーが縮む (B-1)', results.during.composer < results.rest.canvas, `コンポーザー ${results.during.composer}px`],
   ['離したらコンポーザーが元に戻る (B-1)', results.released.composer === results.rest.canvas, `コンポーザー ${results.released.composer}px`],
+  ['止まったら重ねて仕上がる (B-4)', results.refineDone && results.refineSamples === 3, `${results.refineSamples} 枚`],
+  ['仕上げ中にシェーダーもカメラも変わらない (B-4)', results.refineLinks === 0 && results.refineCamera, `link ${results.refineLinks} 回`],
+  ['何か描いたら仕上げをやり直す (B-4)', results.refineReset, results.refineReset ? 'やり直した' : '古い絵が残る'],
   ['動かしたあとの影が最新 (A-2)', results.shadowCurrent, results.shadowCurrent ? '描き直しても同じ絵' : '描き直すと絵が変わる'],
 ]
 let failed = 0

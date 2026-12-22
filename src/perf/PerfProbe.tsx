@@ -7,6 +7,7 @@ import { beginGesture, endGesture, useDoc, useUi } from '../store/useStore'
 import { setScriptedMotion } from '../three/render/MotionQuality'
 import { AO_QUALITY } from '../three/render/quality'
 import { composerRef, useRenderScale } from '../three/render/renderScale'
+import { refineState } from '../three/render/StillRefine'
 import { Recorder } from './recorder'
 import { usePerf } from './store'
 
@@ -23,7 +24,7 @@ export function PerfProbe() {
 
   useEffect(() => {
     const o = (window.__oheya ??= { frames: 0, ready: false })
-    o.perf = { three: get, composer: composerRef, useDoc, useUi, useRenderScale, itemCommands, beginGesture, endGesture }
+    o.perf = { three: get, composer: composerRef, refine: refineState, useDoc, useUi, useRenderScale, itemCommands, beginGesture, endGesture }
     return () => {
       delete o.perf
     }

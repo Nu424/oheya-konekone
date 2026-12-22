@@ -1,7 +1,19 @@
 // Rendering quality knobs. Background and measurements: docs/PERFORMANCE.md.
 
-/** N8AO quality. `high` = 64 samples per pixel; `medium` (16) costs about a third and looks nearly the same. */
-export const AO_QUALITY = 'high' as const
+/**
+ * N8AO quality of a single frame: `medium` = 16 samples per pixel, about a third of the cost of `high` (64).
+ * The still image averages REFINE_SAMPLES frames, so it ends up finer than `high`.
+ */
+export const AO_QUALITY = 'medium' as const
+
+/** Images averaged into the still picture (src/three/render/StillRefine.ts). */
+export const REFINE_SAMPLES = 16
+/** Quiet time after the last frame before the still picture is refined. */
+export const REFINE_DELAY_MS = 150
+/** Refining stops after this long even if samples are missing (slow GPUs). */
+export const REFINE_BUDGET_MS = 1500
+/** Radius of the disc the sun is spread over while refining, relative to its distance. */
+export const SUN_SOFTNESS = 0.014
 
 /**
  * Pixel budget while the view moves or furniture is dragged. Frame cost is mostly per pixel, so a canvas

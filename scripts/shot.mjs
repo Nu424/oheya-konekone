@@ -79,6 +79,8 @@ for (const a of actions) {
     if (!process.env.HOLD) await page.mouse.up()
   }
 }
+// REFINE=1: wait for the finished still picture (16 averaged frames; slow in software).
+if (process.env.REFINE) await page.waitForFunction(() => window.__oheya?.refine?.done, null, { timeout: 90000 }).catch(() => logs.push('[shot] refine not finished'))
 await page.screenshot({ path: out })
 await browser.close()
 const interesting = logs.filter((l) => !l.includes('[vite]') && !l.includes('React DevTools'))
