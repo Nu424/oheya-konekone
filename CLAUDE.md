@@ -4,7 +4,7 @@
 Vite + React + TypeScript + react-three-fiber。GitHub Pages に静的デプロイ（`main` への push で自動）。
 
 くわしい知見（モデリング・レンダリング・検証の罠）は [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md)、描画の軽さの仕組みと測り方は [docs/PERFORMANCE.md](docs/PERFORMANCE.md)、
-計画と進捗は [docs/PLAN.md](docs/PLAN.md)、レイアウト JSON のルールとカタログは [docs/AI_GUIDE.md](docs/AI_GUIDE.md)。
+計画と進捗は [docs/PLAN.md](docs/PLAN.md)（見た目と軽さの次の計画は [docs/BRUSHUP-PLAN.md](docs/BRUSHUP-PLAN.md)）、レイアウト JSON のルールとカタログは [docs/AI_GUIDE.md](docs/AI_GUIDE.md)。
 間取り（区画と壁）・積み重ね・床から浮いている物・コピペ・複数選択・削除や数値入力の追加の設計は [docs/FLOORPLAN.md](docs/FLOORPLAN.md)・[docs/STACKING.md](docs/STACKING.md)・[docs/OVERHEAD.md](docs/OVERHEAD.md)・[docs/CLIPBOARD.md](docs/CLIPBOARD.md)・[docs/MULTISELECT.md](docs/MULTISELECT.md)・[docs/EDITING-EXTRAS.md](docs/EDITING-EXTRAS.md)。
 
 ## このプロジェクトの前提（迷ったらここに立ち返る）
