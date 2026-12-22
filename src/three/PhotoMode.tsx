@@ -24,7 +24,7 @@ export function PhotoMode() {
     const prevTone = gl.toneMapping
     const prevExposure = gl.toneMappingExposure
     gl.toneMapping = THREE.AgXToneMapping
-    gl.toneMappingExposure = 1.1
+    gl.toneMappingExposure = 1.5
 
     // Hide things that only make sense for realtime rendering.
     const hidden: THREE.Object3D[] = []

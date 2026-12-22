@@ -266,6 +266,22 @@ function CameraRig({ room }: { room: Room }) {
   useLayoutEffect(() => {
     set({ camera: cam })
   }, [cam, set])
+  // Seen from afar, the default near plane leaves too little depth precision for thin layers (a screen in its
+  // bezel, prints) and they flicker. Nothing is drawn nearer than the room, so push the plane out towards it.
+  const bounds = useMemo(() => {
+    const margin = 1.5 // closets, open doors and handles outside the walls
+    return new THREE.Box3(
+      new THREE.Vector3(-margin, -margin, -margin),
+      new THREE.Vector3(room.width * S + margin, room.height * S + margin, room.depth * S + margin),
+    )
+  }, [room.width, room.height, room.depth])
+  useFrame(() => {
+    const cam = cams.persp
+    const near = Math.max(0.05, Math.floor(bounds.distanceToPoint(cam.position) * 5) / 10)
+    if (near === cam.near) return
+    cam.near = near
+    cam.updateProjectionMatrix()
+  })
   return view === 'walk' ? <WalkRig room={room} camera={cams.persp} /> : <Rig key={ortho ? 'o' : 'p'} room={room} camera={cam} size={size} />
 }
 

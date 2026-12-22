@@ -1,5 +1,6 @@
 import { useThree } from '@react-three/fiber'
 import { skyMaterial } from './RoomMesh'
+import { FLOOR_PRESETS } from './textures'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -67,7 +68,13 @@ const SKY_GOLD = new THREE.Color(1.25, 0.88, 0.68)
 const SKY_NIGHT = new THREE.Color(0.1, 0.12, 0.26)
 const BG_DAY = new THREE.Color('#efe6da')
 const BG_GOLD = new THREE.Color('#ecd7c4')
-const BG_NIGHT = new THREE.Color('#2b2836')
+const BG_NIGHT = new THREE.Color('#1d1b26')
+
+/**
+ * AgX is a dark tone curve: at 1, a sunlit white wall comes out mid-grey. Lifting the exposure and lowering the
+ * sun against the fill light puts white near white without burning the sunny patch on the floor.
+ */
+const EXPOSURE = 1.75
 
 /**
  * Daylight through the windows: a shadow-casting sun aimed through the biggest window,
@@ -104,7 +111,20 @@ export function Lighting({ room, hour = 14, lamps = [] }: LightingProps) {
   const warm = new THREE.Color('#ffd7a8').lerp(new THREE.Color('#fff4e6'), Math.sin(day * Math.PI)).lerp(new THREE.Color('#ffb27a'), tod.golden * 0.6)
   const daylight = tod.daylight
 
-  useRoomEnvironment(0.05 + daylight * 0.19)
+  useRoomEnvironment(0.07 + daylight * 0.25)
+  // Light from below has the colour of the floor it bounced off.
+  const bounce = useMemo(
+    () => new THREE.Color(room.floor.color ?? FLOOR_PRESETS[room.floor.material].color).lerp(new THREE.Color('#d8c8b4'), 0.4),
+    [room.floor.color, room.floor.material],
+  )
+  const gl = useThree((s) => s.gl)
+  useEffect(() => {
+    const prev = gl.toneMappingExposure
+    gl.toneMappingExposure = EXPOSURE
+    return () => {
+      gl.toneMappingExposure = prev
+    }
+  }, [gl])
 
   useLayoutEffect(() => {
     const l = sun.current
@@ -125,12 +145,12 @@ export function Lighting({ room, hour = 14, lamps = [] }: LightingProps) {
 
   return (
     <>
-      <hemisphereLight args={['#f4f1ff', '#b39a80', 0.04 + daylight * 0.26]} />
+      <hemisphereLight args={['#fbf5ee', bounce, 0.1 + daylight * 0.48]} />
       <directionalLight
         ref={sun}
         position={sunPos}
         color={warm}
-        intensity={daylight * 4.5}
+        intensity={daylight * 3.2}
         castShadow
         shadow-mapSize={[4096, 4096]}
         shadow-bias={-0.0002}
@@ -153,8 +173,8 @@ export function Lighting({ room, hour = 14, lamps = [] }: LightingProps) {
             position={pos}
             width={o.width * S}
             height={o.height * S}
-            color={tod.night > 0.5 ? '#4a5a8a' : '#e6eeff'}
-            intensity={0.15 + daylight * 5.6}
+            color={tod.night > 0.5 ? '#4a5a8a' : '#eef2ff'}
+            intensity={0.15 + daylight * 4.4}
             onUpdate={(self) => self.lookAt(target)}
           />
         )

@@ -28,6 +28,7 @@ npm run typecheck    # tsc -b
 npm run build        # dist/
 npm run ai-guide     # docs/AI_GUIDE.md を再生成（アセットやルールを変えたら必ず）
 node scripts/shot.mjs '<path?query>' shots/x.png [w] [h] [waitMs] [actions...]   # スクショ（dev サーバー起動中に）
+REFINE=1 node scripts/shot.mjs ...   # 止まったあとの仕上がった絵を待って撮る（輪郭・影の質を見るとき）
 node scripts/sheet.mjs shots/x.png 4 'type=desk&only=1' 'type=shelf&only=3&az=-30' ...   # ギャラリーの寄りを並べた一覧
 npx tsx scripts/check-layout.ts [id | file.json]   # 重なり・浮き・何に載っているかを一覧（ブラウザ不要）
 node scripts/perf-check.mjs   # 描画の軽量化の回帰チェック（dev サーバー起動中に。docs/PERFORMANCE.md）
@@ -43,7 +44,7 @@ node scripts/perf-check.mjs   # 描画の軽量化の回帰チェック（dev �
 |---|---|
 | `src/model/` | レイアウト JSON の zod スキーマ（`schema.ts`）、検証と入出力（`io.ts`）、テンプレート |
 | `src/assets/` | パラメトリック家具。`params.ts`（パラメータ DSL）、`kit.ts`（形の道具：`panel`・`merged` など）、`parts.ts`（取っ手・扉・引き出し・キャスターなどの部品）、`storageKit.ts`（棚・収納の組み立て）、`items/*.ts`（各アセット）、`registry.ts`（一覧） |
-| `src/three/` | 描画。部屋（`RoomMesh`。どの壁を低くするかは `wallDisplay.ts`）、歩くモード（`WalkRig`）、照明（`Lighting`）、ポストエフェクト、テクスチャ・マテリアル、編集レイヤー、動線オーバーレイ、撮影モード、サムネイル。`render/` は軽さの調整（影の描き直し・動いている間の縮小・画質の定数） |
+| `src/three/` | 描画。部屋（`RoomMesh`。どの壁を低くするかは `wallDisplay.ts`）、歩くモード（`WalkRig`）、照明（`Lighting`）、ポストエフェクト、テクスチャ・マテリアル、編集レイヤー、動線オーバーレイ、撮影モード、サムネイル。`render/` は軽さの調整（影の描き直し・動いている間の縮小・止まったら重ねて仕上げる `StillRefine`・画質の定数） |
 | `src/perf/` | `?perf` の動作診断（記録・レポート・パネル） |
 | `src/editor/` | 描画に依存しない編集ロジック。2D の当たり判定と吸い付き（`space.ts`）、積み重ね（`stacking.ts`）、配置（`placement.ts`）、編集操作（`commands.ts` の `itemCommands`）、コピペ（`clipboard.ts`）、動線解析（`flow.ts`） |
 | `src/store/` | Zustand。`useDoc`（レイアウト本体、zundo で undo）と `useUi`（選択 `string[]`・視点・時間帯など） |
@@ -61,6 +62,8 @@ node scripts/perf-check.mjs   # 描画の軽量化の回帰チェック（dev �
 - **床から浮いている物**（ロフトベッド・壁の棚・天井の物干し）は新しい置き方にしない。本体が分かれているなら `solids`、壁付けで物を載せるなら `surfaces`、天井付けでぶつかるなら `blocks: true`（docs/OVERHEAD.md）。
 - **上に物を置ける面はアセットが宣言する**（`surfaces`）。省略すると本体の上面が面になる。上に何も置かない家具（ベッド・椅子・ラグなど）は `surfaces: () => []`。段のある家具は段ごとに返し、**返す順番の意味をパラメータで変えない**（0 番は天板）。見た目より小さい本体があるときは `body` を書く。
 - **マテリアル配列を持つメッシュを作らない**（撮影モードのパストレーサーで以降の全マテリアルがずれる）。色違いの面は別メッシュにする。
+- **違う素材の面を同じ平面に重ねない**（ちらつく）。`src/__tests__/zfight.test.ts` が検出する。くぼみは暗い板を貼らずに、本当にへこませる。
+- **`buildItemObject` の結果を dispose しない**。形は同じ家具・サムネイルと共有している。`retainItemObject` で握って放す（docs/PERFORMANCE.md B-3）。
 - **ブラウザ外でも組み立てられるように**：テクスチャ生成は `textures.ts` の `HEADLESS` ガードを通す。`document` を直接触る処理をアセットに書かない（テストと `scripts/` が node で寸法を測っている）。
 - **アイテムの編集は `itemCommands`（`src/editor/commands.ts`）経由**。上に載っている物がついてくる・落ちる・高さを追う処理がここに入っている。`updateItem` で位置を直接書き換えると、載っている物が置いていかれる。ドラッグのような連続操作は `beginGesture()` / `endGesture()` で 1 回の undo にまとめる。
 - **JSON の仕様を変えたら** `src/ai/prompt.ts` の RULES、`docs/AI_GUIDE.md`（再生成）、README を合わせて更新する。種類やパラメータを消す・まとめるときは、`src/model/io.ts` の `migrate` に古い JSON の変換を書く（保存済みのレイアウトと AI が書いた古い形が、そのまま読めるように）。

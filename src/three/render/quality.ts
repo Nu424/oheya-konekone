@@ -6,8 +6,8 @@
  */
 export const AO_QUALITY = 'medium' as const
 
-/** Images averaged into the still picture (src/three/render/StillRefine.ts). */
-export const REFINE_SAMPLES = 16
+/** Images averaged into the still picture (src/three/render/StillRefine.ts); half on phones and tablets, for the battery. */
+export const REFINE_SAMPLES = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 8 : 16
 /** Quiet time after the last frame before the still picture is refined. */
 export const REFINE_DELAY_MS = 150
 /** Refining stops after this long even if samples are missing (slow GPUs). */

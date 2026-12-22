@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber'
-import { EffectComposer, EffectGroup, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { BrightnessContrast, EffectComposer, EffectGroup, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode, type EffectComposer as Composer } from 'postprocessing'
 import { useCallback, useEffect } from 'react'
 import { AO_QUALITY } from './render/quality'
@@ -38,7 +38,10 @@ export function Effects({ ao = AO_QUALITY }: { ao?: AoQuality }) {
       {/* Own pass: merged with SMAA (the default), SMAA would blend edges from the image before tone mapping. */}
       <EffectGroup>
         <ToneMapping mode={ToneMappingMode.AGX} />
-        <Vignette offset={0.35} darkness={0.35} />
+        {/* AgX pulls colours towards grey; give back a little depth and colour. */}
+        <BrightnessContrast contrast={0.1} />
+        <HueSaturation saturation={0.14} />
+        <Vignette offset={0.35} darkness={0.25} />
       </EffectGroup>
       <SMAA />
       <primitive object={average} />
