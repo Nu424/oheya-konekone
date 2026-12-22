@@ -4,6 +4,7 @@ import { drawnTexture, rng } from '../../three/textures'
 import { box, boxOn, cyl, deg, group, merged, panel, panelOn, rbox, tube } from '../kit'
 import { p } from '../params'
 import { adjuster, caster, drawer, GAP, SEAM } from '../parts'
+import { upholstered } from '../soft'
 import { defineAsset } from '../types'
 
 /** Office furniture and equipment. */
@@ -166,8 +167,8 @@ export const foldingChair = defineAsset({
         }
         g.add(tube([[-200, 900, -20], [200, 900, -20]], r, metal, { segments: 4 }))
         g.add(tube([[-185, 40, 22], [185, 40, 22]], r * 0.8, metal, { segments: 4 }))
-        g.add(rbox(380, 400, 40, 14, seatM, [0, 520, 0]))
-        g.add(rbox(370, 180, 26, 10, seatM, [0, 760, -30]))
+        g.add(upholstered(380, 400, 40, seatM, [0, 520, 0], { radius: 13, crown: 5, bulge: 2 }))
+        g.add(upholstered(370, 180, 26, seatM, [0, 760, -30], { radius: 10, crown: 3, bulge: 2 }))
         for (const s of [-1, 1]) g.add(cyl(13, 13, 14, mat('rubber', '#2a2a2a'), [s * 200, 7, -20], { segments: 10 }))
         return g
       }
@@ -180,8 +181,8 @@ export const foldingChair = defineAsset({
       }
       g.add(tube([[-195, 60, 228], [195, 60, 228]], r * 0.8, metal, { segments: 4 }))
       g.add(tube([[-205, 60, -238], [205, 60, -238]], r * 0.8, metal, { segments: 4 }))
-      g.add(rbox(400, 45, 390, 16, seatM, [0, 462, 10]))
-      const pad = rbox(390, 190, 30, 12, seatM, [0, 0, 0])
+      g.add(upholstered(400, 45, 390, seatM, [0, 462, 10], { radius: 15, crown: 8, bulge: 3 }))
+      const pad = upholstered(390, 190, 30, seatM, [0, 0, 0], { radius: 12, crown: 4, bulge: 2 })
       pad.position.set(0, 790, -205)
       pad.rotation.x = deg(-6)
       g.add(pad)

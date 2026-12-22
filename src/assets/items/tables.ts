@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { mat, SWATCHES } from '../../three/materials'
-import { cyl, deg, extrude, group, loft, panelOn, rbox, roundedRect } from '../kit'
+import { cyl, deg, extrude, group, panelOn, roundedRect } from '../kit'
 import { p } from '../params'
+import { tableQuilt } from '../soft'
 import { defineAsset } from '../types'
 
 /**
@@ -9,26 +10,7 @@ import { defineAsset } from '../types'
  * board and flares out onto the floor. Any table with the `kotatsu` option gets one (docs: tables).
  */
 function kotatsuFuton(W: number, D: number, under: number, color: string, round: boolean) {
-  const g = group()
-  const fab = mat('fabric', color, { side: THREE.DoubleSide })
-  const skirt = 380
-  const topY = under - 4
-  g.add(
-    loft(
-      (t) => {
-        const e = Math.pow(t, 2.2)
-        const hw = W / 2 + 40 + skirt * e + Math.sin(t * Math.PI) * 25
-        const hd = D / 2 + 40 + skirt * e + Math.sin(t * Math.PI) * 25
-        return { hw, hd, r: round ? Math.min(hw, hd) - 1 : 60 + 220 * e, y: topY - (topY - 8) * Math.pow(t, 0.85), wave: 0.025 * e }
-      },
-      fab,
-      { rings: 18 },
-    ),
-  )
-  // Flat top under the board, and the hem lying on the floor.
-  g.add(round ? cyl(W / 2 + 40, W / 2 + 40, 14, fab, [0, topY - 7, 0], { segments: 48 }) : panelOn(W + 80, 14, D + 80, fab, 0, topY - 14, 0))
-  g.add(round ? cyl(W / 2 + 35 + skirt, W / 2 + 35 + skirt, 20, fab, [0, 10, 0], { segments: 64 }) : rbox(W + 40 + skirt * 2 + 30, 20, D + 40 + skirt * 2 + 30, 10, fab, [0, 10, 0]))
-  return g
+  return tableQuilt(W + 60, D + 60, under - 2, 385, round, mat('fabric', color, { side: THREE.DoubleSide }))
 }
 
 /** The kotatsu option shared by the low table, the dining table and the desk. */

@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { mat, printedMat } from '../../three/materials'
 import { drawnTexture, rng } from '../../three/textures'
-import { box, boxOn, cyl, deg, group, lathe, merged, panelOn, rbox, sphere, tube } from '../kit'
+import { box, boxOn, cyl, deg, group, lathe, merged, panelOn, sphere, tube } from '../kit'
 import { hollowBox, hollowCylinder } from '../parts'
 import { p } from '../params'
+import { upholstered } from '../soft'
 import { defineAsset } from '../types'
 
 /** Boxes, organisers and other small things. */
@@ -622,7 +623,7 @@ export const basket = defineAsset({
         const y = t + ((top - t) * (i + 0.5)) / n
         // Kept within the walls whatever way they turn: no wider than the inside's short side.
         const span = Math.min(inner.w, inner.d) * (0.55 + rr() * 0.3)
-        const c = rbox(span, 40 + rr() * 30, span * (0.7 + rr() * 0.3), 18, mat('fabric', CLOTH[Math.floor(rr() * CLOTH.length)]))
+        const c = upholstered(span, 40 + rr() * 30, span * (0.7 + rr() * 0.3), mat('fabric', CLOTH[Math.floor(rr() * CLOTH.length)]), [0, 0, 0], { radius: 18, crown: 8, bulge: 8, slack: 8 })
         c.position.set((rr() - 0.5) * (inner.w - span) * 0.8, y, (rr() - 0.5) * (inner.d - span) * 0.8)
         c.rotation.set((rr() - 0.5) * 0.3, rr() * Math.PI, (rr() - 0.5) * 0.3)
         g.add(c)
@@ -651,7 +652,7 @@ export const basket = defineAsset({
         const k = i % 3
         if (k === 0) g.add(sphere(40 + rr() * 30, mat('plastic', col, { roughness: 0.35 }), [x, y, z]))
         else if (k === 1) g.add(panelOn(60, 60, 60, mat('wood', col), x, y - 30, z, { edge: 6 }))
-        else g.add(rbox(110, 130, 80, 40, mat('fabric', col), [x, y, z]))
+        else g.add(upholstered(110, 130, 80, mat('fabric', col), [x, y, z], { radius: 36, crown: 6, bulge: 6, slack: 5 }))
       }
     }
     return g

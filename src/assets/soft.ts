@@ -50,6 +50,18 @@ function sheet(ni: number, nj: number, at: (i: number, j: number) => { p: THREE.
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   g.setIndex(idx)
   g.computeVertexNormals()
+  // Where the sheet closes on itself, both edges share one normal so the join does not show.
+  const n = g.attributes.normal as THREE.BufferAttribute
+  const v = new THREE.Vector3()
+  const q = new THREE.Vector3()
+  for (let i = 0; i <= ni; i++) {
+    const a = i * (nj + 1)
+    const b = a + nj
+    if (Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 1] - pos[b * 3 + 1], pos[a * 3 + 2] - pos[b * 3 + 2]) > 0.01) continue
+    v.fromBufferAttribute(n, a).add(q.fromBufferAttribute(n, b)).normalize()
+    n.setXYZ(a, v.x, v.y, v.z)
+    n.setXYZ(b, v.x, v.y, v.z)
+  }
   return g
 }
 
@@ -437,4 +449,50 @@ export function garment(o: { width: number; length: number; thick: number; sleev
     m.receiveShadow = true
   })
   return g
+}
+
+/**
+ * A quilt over a low table (kotatsu): flat under the board, falling over its edge and spreading onto the floor in
+ * folds, stitched in rows. Centred on the origin; the outline at the hem is (w + 2·skirt) × (d + 2·skirt).
+ */
+export function tableQuilt(w: number, d: number, top: number, skirt: number, round: boolean, material: THREE.Material) {
+  const seed = seedOf(w, d, top)
+  const around = 120
+  const rings = 26
+  const loft = 26
+  // Outline of the quilt `out` mm beyond the board: the board's own shape, its corners rounding off as it falls.
+  const outline = (a: number, out: number) => {
+    const c = Math.cos(a)
+    const s = Math.sin(a)
+    const hw = w / 2 + out
+    const hd = d / 2 + out
+    if (round) return [c * hw, s * hd]
+    const e = 2 / (9 - 5 * Math.min(1, Math.max(0, out) / skirt))
+    return [Math.sign(c) * Math.pow(Math.abs(c), e) * hw, Math.sign(s) * Math.pow(Math.abs(s), e) * hd]
+  }
+  const run = Math.hypot(skirt, top)
+  const geo = sheet(rings, around, (i, j) => {
+    const a = (j / around) * Math.PI * 2
+    const fold = Math.sin(a * 11 + seed + 1.3 * Math.sin(a * 3 + seed)) + 0.5 * Math.sin(a * 19 + seed * 2)
+    if (i < 4) {
+      const [x, z] = outline(a, 0)
+      const k = i / 4
+      return { p: new THREE.Vector3(x * k, top, z * k), u: x * k, v: z * k }
+    }
+    if (i > rings - 3) {
+      // The hem turns under and meets the floor.
+      const [x, z] = outline(a, skirt - 8 - 10 * (i - rings + 2))
+      const y = i === rings ? 0 : loft * 0.45
+      return { p: new THREE.Vector3(x * (1 + 0.006 * (fold - 1.5)), y, z * (1 + 0.006 * (fold - 1.5))), u: a * (w + d) * 0.5, v: run + (i - rings) * 10 }
+    }
+    const t = (i - 4) / (rings - 7)
+    // Falls steeply from the edge, then lies out along the floor.
+    const out = skirt * (0.1 * Math.sin(Math.min(1, t * 4) * (Math.PI / 2)) + 0.88 * Math.pow(t, 1.7))
+    const y = loft + (top - loft) * (1 - Math.sin((Math.min(1, t * 1.12) * Math.PI) / 2) ** 1.35)
+    const [x, z] = outline(a, out)
+    const swell = 1 + 0.006 * (fold - 1.5) * t
+    const puff = 7 * Math.abs(Math.sin(t * Math.PI * 4)) * (t > 0.05 ? 1 : 0) + 9 * fold * t * (1 - t)
+    return { p: new THREE.Vector3(x * swell, y + puff * (t < 1 ? 1 : 0), z * swell), u: a * (w + d) * 0.5, v: t * run }
+  })
+  return place(new THREE.Mesh(geo, material), [0, 0, 0], {})
 }

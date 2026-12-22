@@ -43,7 +43,7 @@ node scripts/perf-check.mjs   # 描画の軽量化の回帰チェック（dev �
 | パス | 役割 |
 |---|---|
 | `src/model/` | レイアウト JSON の zod スキーマ（`schema.ts`）、検証と入出力（`io.ts`）、テンプレート |
-| `src/assets/` | パラメトリック家具。`params.ts`（パラメータ DSL）、`kit.ts`（形の道具：`panel`・`merged` など）、`parts.ts`（取っ手・扉・引き出し・キャスターなどの部品）、`storageKit.ts`（棚・収納の組み立て）、`items/*.ts`（各アセット）、`registry.ts`（一覧） |
+| `src/assets/` | パラメトリック家具。`params.ts`（パラメータ DSL）、`kit.ts`（形の道具：`panel`・`merged` など）、`parts.ts`（取っ手・扉・引き出し・キャスターなどの部品）、`storageKit.ts`（棚・収納の組み立て）、`soft.ts`（布・詰め物の形）、`items/*.ts`（各アセット）、`registry.ts`（一覧） |
 | `src/three/` | 描画。部屋（`RoomMesh`。どの壁を低くするかは `wallDisplay.ts`）、歩くモード（`WalkRig`）、照明（`Lighting`）、ポストエフェクト、テクスチャ・マテリアル、編集レイヤー、動線オーバーレイ、撮影モード、サムネイル。`render/` は軽さの調整（影の描き直し・動いている間の縮小・止まったら重ねて仕上げる `StillRefine`・画質の定数） |
 | `src/perf/` | `?perf` の動作診断（記録・レポート・パネル） |
 | `src/editor/` | 描画に依存しない編集ロジック。2D の当たり判定と吸い付き（`space.ts`）、積み重ね（`stacking.ts`）、配置（`placement.ts`）、編集操作（`commands.ts` の `itemCommands`）、コピペ（`clipboard.ts`）、動線解析（`flow.ts`） |
@@ -56,7 +56,7 @@ node scripts/perf-check.mjs   # 描画の軽量化の回帰チェック（dev �
 
 - **単位と座標**：JSON もアセットも mm。原点は北西の床の角、+X 東・+Z 南・+Y 上。`rotation` 0 で正面が南(+Z)、90 で東。three.js のシーンは m（アセットのルートを 0.001 倍）。
 - **アセットの規約**：`build(params)` は mm で組み、底面中心が原点、正面が +Z。マテリアルは `mat(kind, color)` で共有キャッシュから取る（直接 `new` しない）。新しいアセットは `registry.ts` の `ALL` に足し、`/?gallery&type=<type>` で最小・最大・各プリセットを目で確認する。長さのパラメータは直接入力ならスライダーの上限の 1.5 倍まで通る（`numberLimits`）ので、`/?gallery&limits=max&types=<type>` でもその端の形を見る。崩れるなら `hardMax` を付ける。
-- **形は実物の作りで**：木や金属の部品は `panel`（角 1〜5mm）、扉と引き出しは `parts.ts` の部品（すき間と継ぎ目つき）を使う。大きく丸めた `rbox` はクッション・布団・家電の外装だけ。棚・収納は `storageKit` を通す。中に入れる物のうち、本・家電・小物のように**単体でも置く物**はパラメータにせず、別のアセットとして積み重ねる（入れ物の中にも面を持たせる）。傘・洗濯物・丸めたタオル・ハンガーの服・水切りかごの食器のように**それだけでは置かない物**は、入れ物のパラメータ（中身・量）にしてよい。
+- **形は実物の作りで**：木や金属の部品は `panel`（角 1〜5mm）、扉と引き出しは `parts.ts` の部品（すき間と継ぎ目つき）を使う。クッション・布団・カーテン・服のような布は `soft.ts` の部品で作り、大きく丸めた `rbox` は家電の外装だけに使う。棚・収納は `storageKit` を通す。中に入れる物のうち、本・家電・小物のように**単体でも置く物**はパラメータにせず、別のアセットとして積み重ねる（入れ物の中にも面を持たせる）。傘・洗濯物・丸めたタオル・ハンガーの服・水切りかごの食器のように**それだけでは置かない物**は、入れ物のパラメータ（中身・量）にしてよい。
 - **開く物は中を空洞にする**：扉・フタ・引き出しが開くアセットは、閉じたときも中身のある塊ではなく、`parts.ts` の `hollowBox` / `hollowCylinder` で空洞を作る（電子レンジの庫内、洗濯槽、炊飯器の内釜、冷蔵庫の庫内）。開いた状態は `/?gallery&type=<type>&only=0&p={"open":true}` で確かめる。
 - **壁の位置を `room.width` / `depth` で決めつけない。** 壁・区画・開口部の位置は `src/model/plan.ts`（`planOf`・`resolveOpening`・`usableRects`・`nearestFace`）から取る。`width` / `depth` は全体を囲む外形の意味（docs/FLOORPLAN.md）。
 - **床から浮いている物**（ロフトベッド・壁の棚・天井の物干し）は新しい置き方にしない。本体が分かれているなら `solids`、壁付けで物を載せるなら `surfaces`、天井付けでぶつかるなら `blocks: true`（docs/OVERHEAD.md）。

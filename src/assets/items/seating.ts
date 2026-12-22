@@ -43,7 +43,7 @@ export const sofa = defineAsset({
     const backH = sh + 420 - legH
 
     // Base frame
-    g.add(rbox(W - 10, baseH, D - 10, 30, fab, [0, baseY + baseH / 2, 0]))
+    g.add(upholstered(W - 10, baseH, D - 10, fab, [0, baseY + baseH / 2, 0], { radius: 26, crown: 2, bulge: 3, slack: 1.5 }))
     // Back
     g.add(upholstered(W - armW * 2 + (arms === 'none' ? 0 : 40), backH, backT, fab, [0, baseY + backH / 2, -D / 2 + backT / 2], { radius: 45, crown: 10, piping: 'z' }))
     // Arms
