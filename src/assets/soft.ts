@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { MeshOpts } from './kit'
 
 /**
@@ -406,93 +407,364 @@ export function drapery(w: number, h: number, folds: number, depth: number, mate
   return place(new THREE.Mesh(geo, material), [0, 0, 0], {})
 }
 
+
+type P2 = [number, number]
+
+export type GarmentKind = 'tee' | 'long' | 'shirt' | 'hoodie' | 'coat'
+
+/** Patterns: half width at the shoulder, below the arm and at the hem, body length, sleeve length, thickness (mm). */
+const PATTERNS: Record<GarmentKind, { shoulder: number; chest: number; hem: number; length: number; sleeve: number; cuff: number; thick: number }> = {
+  tee: { shoulder: 215, chest: 222, hem: 226, length: 660, sleeve: 190, cuff: 88, thick: 46 },
+  long: { shoulder: 210, chest: 212, hem: 214, length: 680, sleeve: 570, cuff: 48, thick: 54 },
+  shirt: { shoulder: 212, chest: 216, hem: 218, length: 740, sleeve: 580, cuff: 54, thick: 54 },
+  hoodie: { shoulder: 218, chest: 220, hem: 208, length: 660, sleeve: 570, cuff: 48, thick: 84 },
+  coat: { shoulder: 222, chest: 226, hem: 250, length: 960, sleeve: 610, cuff: 70, thick: 96 },
+}
+
 /**
- * A garment on a hanger, seen from the side it hangs: the shoulders run along Z, the cloth falls along -Y from the
- * neck at y = 0. `thick` is its depth along X.
+ * A garment on a hanger. The whole outline, sleeves included, is one pattern that is puffed up by its distance to
+ * the edge, so the sleeves are part of the same cloth as the body and exactly as thick. The shoulders run along Z,
+ * the cloth falls along -Y from the neck at y = 0, the front faces +X. `scale` lengthens or shortens it a little.
  */
-export function garment(o: { width: number; length: number; thick: number; sleeve: number; cuff: number }, material: THREE.Material, seed: number) {
-  const { width: w, length: L, thick, sleeve } = o
-  const g = new THREE.Group()
-  const slope = 62 // the shoulders drop this much from neck to sleeve
-  const around = 36
-  const rows = 14
-  // Body: an oval that opens from the neck to the shoulders, then falls in folds that grow towards the hem.
-  const body = sheet(rows, around, (i, j) => {
-    const k = i < 5 ? (i / 5) * 0.16 : 0.16 + ((i - 5) / (rows - 5)) * 0.84
-    const y = -k * L
-    const sh = Math.min(1, -y / slope)
-    const hz = 62 + (w / 2 - 62) * Math.pow(sh, 0.75) * (1 - 0.05 * Math.sin(Math.min(1, k * 1.3) * Math.PI))
-    const hx = (thick / 2) * (0.42 + 0.58 * Math.sin(Math.min(1, k * 4) * (Math.PI / 2)))
-    const a = (j / around) * Math.PI * 2
-    const fold = 1 + 0.3 * k * Math.sin(a * 7 + seed + 1.2 * Math.sin(a * 2 + seed))
-    const c = Math.cos(a)
-    const s = Math.sin(a)
-    return { p: new THREE.Vector3(Math.sign(c) * Math.pow(Math.abs(c), 0.7) * hx * fold, y + 8 * k * Math.sin(a * 3 + seed), s * hz), u: (a / Math.PI) * w, v: y }
-  })
-  g.add(new THREE.Mesh(body, material))
-  // Sleeves start on the shoulder and hang against the sides.
-  for (const side of [-1, 1]) {
-    const n = 8
-    const geo = sheet(n, 14, (i, j) => {
-      const k = i / n
-      const a = (j / 14) * Math.PI * 2
-      const spread = o.cuff + (sleeve < 250 ? 52 : 40) * (1 - k * 0.45)
-      const cz = side * (w / 2 - 26 + (sleeve < 250 ? 70 : 24) * Math.sin(k * 1.4))
-      const y = -slope * 0.55 - k * sleeve
-      const wrinkle = 1 + 0.08 * Math.sin(k * 17 + a * 2 + seed)
-      return { p: new THREE.Vector3(Math.cos(a) * thick * 0.4 * wrinkle, y + Math.sin(a) * side * (i === 0 ? 26 : 6), cz + Math.sin(a) * spread * 0.62 * wrinkle), u: (a / 6.283) * spread * 4, v: k * sleeve }
-    })
-    g.add(new THREE.Mesh(geo, material))
+export function garment(kind: GarmentKind, material: THREE.Material, trim: THREE.Material, seed: number, scale = 1) {
+  const q = PATTERNS[kind]
+  const L = q.length * scale
+  const slope = 74
+  const neck = 72
+  const under = -(slope + (q.sleeve > 300 ? 175 : 165)) // the armpit
+  // The body's side edge: shoulder tip, armpit (cut in a little), hem.
+  const side = (y: number) => {
+    if (y > -slope) return neck + (q.shoulder - neck) * Math.pow(Math.max(0, -y) / slope, 0.8)
+    if (y > under) return q.shoulder - 14 * Math.sin((Math.min(1, (y + slope) / (under + slope)) * Math.PI) / 2)
+    return q.chest - 14 + (q.hem - q.chest + 14) * Math.pow((y - under) / (-L - under), 0.8)
   }
-  g.traverse((m) => {
-    m.castShadow = true
-    m.receiveShadow = true
-  })
+  // Sleeve edges from the armhole to the cuff: they leave the shoulder outwards and turn down.
+  const long = q.sleeve > 300
+  const outer = (k: number): P2 => {
+    const a = long ? 1.36 : 0.72 // how far down it turns
+    const t = Math.min(1, k * (long ? 4 : 1.6))
+    const bend = a * t
+    return [q.shoulder + (long ? 40 : 128) * Math.sin(Math.min(1, k * (long ? 3 : 1)) * 1.45), -slope - q.sleeve * scale * k * Math.sin(long ? Math.max(0.75, bend) : 0.95)]
+  }
+  const inner = (k: number): P2 => {
+    const [oz, oy] = outer(1)
+    // The cuff lies square to the sleeve.
+    const end: P2 = long ? [oz - q.cuff * 1.05, oy + 6] : [oz - q.cuff * 1.15, oy - 40]
+    const start: P2 = [side(under), under]
+    const s = Math.pow(k, long ? 1.4 : 1)
+    // Never crosses the body it hangs beside.
+    const y = start[1] + (end[1] - start[1]) * k
+    return [Math.max(side(Math.max(y, -L)) + 1, start[0] + (end[0] - start[0]) * s), y]
+  }
+  // Outline without the openings (neck, cuffs, hem), for one half; the other is its mirror image.
+  const edges: [P2, P2][] = []
+  const line = (f: (k: number) => P2, n: number) => {
+    for (let i = 0; i < n; i++) edges.push([f(i / n), f((i + 1) / n)])
+  }
+  line((k) => [side(-slope * k), -slope * k], 4)
+  line(outer, 8)
+  line(inner, 8)
+  line((k) => [side(under + (-L - under) * k), under + (-L - under) * k], 5)
+  const dist = (z: number, y: number) => {
+    let best = Infinity
+    for (const [a, b] of edges) {
+      const dx = b[0] - a[0]
+      const dy = b[1] - a[1]
+      const t = Math.max(0, Math.min(1, ((z - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+      best = Math.min(best, (z - a[0] - dx * t) ** 2 + (y - a[1] - dy * t) ** 2)
+    }
+    return Math.sqrt(best)
+  }
+  const R = 58
+  const half = q.thick / 2
+  const surface = (z: number, y: number, face: number, lift = 0) => {
+    const az = Math.abs(z)
+    const d = Math.min(1, dist(az, y) / R)
+    const down = Math.min(1, -y / L)
+    // Folds run down from the shoulders and open towards the hem; both faces move together.
+    const w = Math.sin(z / 34 + seed + 1.5 * Math.sin(z / 71 + y / 260 + seed * 2))
+    const t = half * Math.sqrt(1 - (1 - d) ** 2) * (0.8 + 0.2 * down + 0.16 * down * Math.sin(z / 27 + seed * 3 + y / 190))
+    return new THREE.Vector3(face * (t + lift) + 9 * down * w * d, y + (y < -L + 1 ? 7 * Math.sin(z / 60 + seed) : 0), z)
+  }
+  const g = new THREE.Group()
+  /** Where a hanger's ends reach: across, and down from the neck. */
+  g.userData.hang = [q.shoulder - 13, -slope * Math.pow((q.shoulder - 13 - neck) / (q.shoulder - neck), 1.25) - 10]
+  const add = (geo: THREE.BufferGeometry, m = material) => g.add(place(new THREE.Mesh(geo, m), [0, 0, 0], {}))
+  // Rows of the body; the first ones down to the armpit are shared with the sleeves' first line.
+  const arm = [0, 0.2, 0.45, 0.72, 1].map((k) => -slope + (under + slope) * k)
+  const rows = [0, -8, -24, -48, ...arm, ...[0.12, 0.3, 0.5, 0.72, 1].map((k) => under + (-L - under) * k)]
+  const cols = 16
+  const across = (j: number) => {
+    const u = (j / cols) * 2 - 1
+    return Math.sign(u) * (1 - Math.pow(1 - Math.abs(u), 1.35)) // closer together at the sides, where it curves
+  }
+  for (const face of [1, -1]) {
+    add(
+      sheet(rows.length - 1, cols, (i, j) => {
+        const y = rows[i]
+        const z = across(face > 0 ? j : cols - j) * side(y)
+        const p = surface(z, y, face)
+        // The neckline: open, and cut lower at the front.
+        if (i < 4) p.y -= (face > 0 ? 58 : 14) * Math.max(0, 1 - (z / neck) ** 2) * (1 - i / 4)
+        return { p, u: z, v: y }
+      }),
+    )
+    for (const s of [-1, 1])
+      add(
+        sheet(9, 7, (i, j) => {
+          const k = i / 9
+          const jj = s * face > 0 ? 7 - j : j
+          const c = jj / 7
+          const a = outer(k)
+          const b = inner(k)
+          // At the armhole the sleeve runs along the body's own edge.
+          const az = i === 0 ? side(-slope + (under + slope) * c) : a[0] + (b[0] - a[0]) * c
+          const ay = i === 0 ? -slope + (under + slope) * c : a[1] + (b[1] - a[1]) * c
+          return { p: surface(s * az, ay, face), u: ay, v: az }
+        }),
+      )
+  }
+  // A strip sewn on the front, following the cloth.
+  const strip = (z0: number, z1: number, y0: number, y1: number, lift: number, m: THREE.Material) =>
+    add(
+      sheet(10, 3, (i, j) => {
+        const y = y0 + ((y1 - y0) * i) / 10
+        const z = z0 + ((z1 - z0) * j) / 3
+        return { p: surface(z, y, 1, j === 0 || j === 3 ? 0.4 : lift), u: z, v: y }
+      }),
+      m,
+    )
+  const collar = (r: number, h: number, m: THREE.Material) =>
+    add(
+      sheet(4, 24, (i, j) => {
+        const a = (j / 24) * Math.PI * 2
+        const k = i / 4
+        // Stands up from the neckline and folds back over itself.
+        const out = r + 9 * Math.sin(k * Math.PI) + 10 * k
+        const y = h * Math.sin(k * 2.4) - 8 - 42 * Math.max(0, Math.cos(a)) * (1 - 0.35 * k)
+        return { p: new THREE.Vector3(Math.cos(a) * out * 0.42, y, Math.sin(a) * out), u: a * r, v: k * h * 2 }
+      }),
+      m,
+    )
+  if (kind === 'tee' || kind === 'long') collar(neck - 4, 12, material)
+  if (kind === 'shirt' || kind === 'coat') {
+    collar(neck - 6, kind === 'coat' ? 46 : 34, material)
+    strip(-15, 15, -62, -L + 4, 2.2, material)
+    for (let y = -90; y > -L + 60; y -= kind === 'coat' ? 150 : 95) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(kind === 'coat' ? 10 : 5.5, kind === 'coat' ? 10 : 5.5, 3, 10), trim)
+      b.rotation.z = Math.PI / 2
+      b.position.copy(surface(0, y, 1, 3))
+      g.add(b)
+    }
+  }
+  if (kind === 'hoodie') {
+    // The hood lies on the back in a soft roll; a kangaroo pocket at the front.
+    const hood = upholstered(74, 150, 235, material, [-46, -66, 0], { radius: 34, crown: 6, bulge: 10, slack: 10 })
+    g.add(hood)
+    collar(neck, 30, material)
+    strip(-120, 120, -L * 0.62, -L * 0.88, 5, material)
+  }
   return g
 }
 
 /**
- * A quilt over a low table (kotatsu): flat under the board, falling over its edge and spreading onto the floor in
- * folds, stitched in rows. Centred on the origin; the outline at the hem is (w + 2·skirt) × (d + 2·skirt).
+ * A cloth hung over a horizontal bar that runs along X (towels, folded trousers): it falls `front` mm on the +Z
+ * side and `back` mm behind. `t` is the thickness of the folded cloth, `r` the radius of the bar at the origin.
  */
-export function tableQuilt(w: number, d: number, top: number, skirt: number, round: boolean, material: THREE.Material) {
-  const seed = seedOf(w, d, top)
-  const around = 120
-  const rings = 26
-  const loft = 26
-  // Outline of the quilt `out` mm beyond the board: the board's own shape, its corners rounding off as it falls.
-  const outline = (a: number, out: number) => {
-    const c = Math.cos(a)
-    const s = Math.sin(a)
-    const hw = w / 2 + out
-    const hd = d / 2 + out
-    if (round) return [c * hw, s * hd]
-    const e = 2 / (9 - 5 * Math.min(1, Math.max(0, out) / skirt))
-    return [Math.sign(c) * Math.pow(Math.abs(c), e) * hw, Math.sign(s) * Math.pow(Math.abs(s), e) * hd]
+export function hungCloth(w: number, front: number, back: number, material: THREE.Material, o: { t?: number; r?: number; wave?: number; seed?: number } = {}) {
+  const t = o.t ?? 12
+  const r = (o.r ?? 10) + 0.4
+  const wave = o.wave ?? 7
+  const seed = o.seed ?? seedOf(w, front, back)
+  // Path of the cloth's middle: up the back, over the bar, down the front.
+  const R = r + t / 2
+  const path: { z: number; y: number; nz: number; ny: number; s: number }[] = []
+  for (const k of [1, 0.75, 0.5, 0.25]) path.push({ z: -R, y: -back * k, nz: -1, ny: 0, s: -back * k })
+  for (let i = 0; i <= 8; i++) {
+    const a = Math.PI - (i / 8) * Math.PI
+    path.push({ z: Math.cos(a) * R, y: Math.sin(a) * R, nz: Math.cos(a), ny: Math.sin(a), s: (i / 8) * Math.PI * R })
   }
-  const run = Math.hypot(skirt, top)
-  const geo = sheet(rings, around, (i, j) => {
-    const a = (j / around) * Math.PI * 2
-    const fold = Math.sin(a * 11 + seed + 1.3 * Math.sin(a * 3 + seed)) + 0.5 * Math.sin(a * 19 + seed * 2)
-    if (i < 4) {
-      const [x, z] = outline(a, 0)
-      const k = i / 4
-      return { p: new THREE.Vector3(x * k, top, z * k), u: x * k, v: z * k }
-    }
-    if (i > rings - 3) {
-      // The hem turns under and meets the floor.
-      const [x, z] = outline(a, skirt - 8 - 10 * (i - rings + 2))
-      const y = i === rings ? 0 : loft * 0.45
-      return { p: new THREE.Vector3(x * (1 + 0.006 * (fold - 1.5)), y, z * (1 + 0.006 * (fold - 1.5))), u: a * (w + d) * 0.5, v: run + (i - rings) * 10 }
-    }
-    const t = (i - 4) / (rings - 7)
-    // Falls steeply from the edge, then lies out along the floor.
-    const out = skirt * (0.1 * Math.sin(Math.min(1, t * 4) * (Math.PI / 2)) + 0.88 * Math.pow(t, 1.7))
-    const y = loft + (top - loft) * (1 - Math.sin((Math.min(1, t * 1.12) * Math.PI) / 2) ** 1.35)
-    const [x, z] = outline(a, out)
-    const swell = 1 + 0.006 * (fold - 1.5) * t
-    const puff = 7 * Math.abs(Math.sin(t * Math.PI * 4)) * (t > 0.05 ? 1 : 0) + 9 * fold * t * (1 - t)
-    return { p: new THREE.Vector3(x * swell, y + puff * (t < 1 ? 1 : 0), z * swell), u: a * (w + d) * 0.5, v: t * run }
+  for (const k of [0.25, 0.5, 0.75, 1]) path.push({ z: R, y: -front * k, nz: 1, ny: 0, s: Math.PI * R + front * k })
+  // Around the section: outside from back to front, round the front hem, back inside, round the back hem.
+  const ring: [number, number][] = []
+  path.forEach((_, i) => ring.push([i, 0.5]))
+  ring.push([path.length - 1, 0])
+  for (let i = path.length - 1; i >= 0; i--) ring.push([i, -0.5])
+  ring.push([0, 0], [0, 0.5])
+  const nx = Math.max(8, Math.round(w / 32))
+  const geo = sheet(nx + 2, ring.length - 1, (ii, j) => {
+    const i = Math.max(0, Math.min(nx, ii - 1))
+    const [pi, side] = ring[j]
+    const q = path[pi]
+    const x = (i / nx - 0.5) * w
+    const down = Math.min(1, Math.max(0, -q.y) / Math.max(front, back))
+    // The outermost stations close the edge; elsewhere it rounds off towards it.
+    const end = ii === 0 || ii === nx + 2 ? 0 : i === 0 || i === nx ? 0.72 : 1
+    const fold = wave * down * (Math.sin(x / 47 + seed + 1.2 * Math.sin(x / 90 + seed)) + 1) * 0.5
+    const hem = Math.abs(side) < 0.1 ? t * 0.4 : 0
+    const th = side * t * end * (1 + 0.12 * uneven(x, q.y, 0, 150, seed))
+    const drop = pi === 0 || pi === path.length - 1 ? 5 * Math.sin(x / 80 + seed) : 0
+    return { p: new THREE.Vector3(x * (1 - 0.03 * down), q.y + q.ny * th - hem + drop, q.z + q.nz * (th + fold)), u: x, v: q.s }
   })
+  return place(new THREE.Mesh(geo, material), [0, 0, 0], {})
+}
+
+/** A small flat piece of cloth cut to an outline (socks, a face towel): centred across, its top at y = 0, facing +Z. */
+export function cutCloth(shape: THREE.Shape, t: number, material: THREE.Material) {
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: t * 0.2, bevelEnabled: true, bevelSize: t * 0.4, bevelThickness: t * 0.4, bevelSegments: 2, curveSegments: 6 })
+  geo.translate(0, 0, -t * 0.1)
+  const uv = geo.attributes.uv as THREE.BufferAttribute
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.001, uv.getY(i) * 0.001)
+  return place(new THREE.Mesh(geo, material), [0, 0, 0], {})
+}
+
+/** A sock hanging by its cuff from y = 0. */
+export function sock(material: THREE.Material) {
+  const s = new THREE.Shape()
+  s.moveTo(-38, 0)
+  s.lineTo(38, 0)
+  s.lineTo(36, -120)
+  s.quadraticCurveTo(40, -150, 78, -172)
+  s.quadraticCurveTo(104, -196, 78, -214)
+  s.quadraticCurveTo(20, -226, -28, -206)
+  s.quadraticCurveTo(-46, -190, -36, -130)
+  s.closePath()
+  return cutCloth(s, 12, material)
+}
+
+/**
+ * A quilt over a low table (kotatsu). It is squeezed between frame and board, swells out over the edge, falls, and
+ * lies out on the floor with a thick, rounded hem; the spare cloth at the corners gathers in soft cones. The quilt is
+ * stitched in squares of about `cell` mm. Centred on the origin; it reaches `skirt` mm beyond the w × d board.
+ */
+export function tableQuilt(w: number, d: number, top: number, skirt: number, round: boolean, material: THREE.Material, lining: THREE.Material) {
+  const seed = seedOf(w, d, top)
+  const loft = 30
+  // Section: how far out and how high the outer face is, from under the board to the hem.
+  const lie = Math.min(skirt * 0.45, 170) // the part lying on the floor
+  const land = skirt - lie
+  const curve = new THREE.CatmullRomCurve3(
+    (
+      [
+        [-60, top],
+        [-4, top],
+        [22, top + 6],
+        [46, top - 14],
+        [58 + (land - 58) * 0.16, top - (top - loft) * 0.24],
+        [58 + (land - 58) * 0.42, top - (top - loft) * 0.56],
+        [58 + (land - 58) * 0.74, loft + (top - loft) * 0.15],
+        [land + 20, loft + 5],
+        [land + lie * 0.6, loft],
+        [skirt - 14, loft - 2],
+      ] as P2[]
+    ).map(([x, y]) => new THREE.Vector3(x, y, 0)),
+    false,
+    'catmullrom',
+    0.5,
+  )
+  const rings = 34
+  const pts = curve.getSpacedPoints(rings)
+  const run = curve.getLength()
+  // Stations around the board: along its sides, and fanning out at each corner.
+  const around: { x: number; z: number; nx: number; nz: number; s: number; corner: number }[] = []
+  if (round) {
+    const n = 112
+    for (let j = 0; j <= n; j++) {
+      const a = (j / n) * Math.PI * 2
+      around.push({ x: (Math.cos(a) * w) / 2, z: (Math.sin(a) * d) / 2, nx: Math.cos(a), nz: Math.sin(a), s: (j / n) * Math.PI * (w + d) * 0.5, corner: 0 })
+    }
+  } else {
+    const c = 10 // corner radius of the board
+    const fan = 14
+    let s = 0
+    const sides: [number, number, number][] = [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]
+    for (const [sx, sz, q] of sides) {
+      const cx = sx * (w / 2 - c)
+      const cz = sz * (d / 2 - c)
+      for (let k = 0; k <= fan; k++) {
+        const a = ((q + k / fan) * Math.PI) / 2
+        around.push({ x: cx + Math.cos(a) * c, z: cz + Math.sin(a) * c, nx: Math.cos(a), nz: Math.sin(a), s: s + (k / fan) * 260, corner: Math.sin((k / fan) * Math.PI) })
+      }
+      s += 260
+      const len = q % 2 === 0 ? w - 2 * c : d - 2 * c
+      const n = Math.max(6, Math.round(len / 50))
+      for (let k = 1; k < n; k++) {
+        const a = ((q + 1) * Math.PI) / 2
+        const p = around[around.length - 1]
+        const step = len / n
+        around.push({ x: p.x - Math.sin(a) * step, z: p.z + Math.cos(a) * step, nx: Math.cos(a), nz: Math.sin(a), s: s + step * k, corner: 0 })
+      }
+      s += len
+    }
+    around.push({ ...around[0], s })
+  }
+  // Everything that varies around the quilt repeats a whole number of times, so the two ends meet.
+  const total = around[around.length - 1].s
+  const turn = (n: number) => (Math.PI * 2 * n) / total
+  const cell = total / Math.round(total / 175)
+  const print = total / 350
+  const uScale = (Math.round(print) * 350) / total
+  const slow = Math.max(2, Math.round(total / 820))
+  const point = (q: (typeof around)[number], i: number) => {
+    const c = pts[Math.min(rings, i)]
+    const k = Math.min(1, i / rings)
+    let out = c.x
+    let y = c.y
+    const past = Math.max(0, out) / skirt
+    // Stitched squares puff up between the seams.
+    const puff = 13 * Math.pow(Math.abs(Math.sin((q.s / cell) * Math.PI) * Math.sin(((k * run) / 175) * Math.PI)), 0.5) * Math.min(1, past * 6)
+    // Folds: gathered at the corners, a slow wave along the sides.
+    const wave = Math.sin(q.s * turn(slow * 3) + 1.3 * Math.sin(q.s * turn(slow)) + seed)
+    const f = q.corner * Math.sin(q.s / 21 + seed) * 14 + (1 - q.corner) * 9 * wave
+    const fall = Math.sin(Math.min(1, past / 0.8) * Math.PI)
+    const falling = Math.min(1, Math.max(0, (y - loft) / 40))
+    out += f * fall * (0.4 + 0.6 * falling) + falling * puff - past * 8 * (1 + Math.sin(q.s * turn(slow * 2) + seed))
+    y += puff * (falling * 0.3 + (1 - falling) * past)
+    if (i > rings) {
+      // The hem: rounded over and back under itself, down to the floor.
+      const e = ((i - rings) / 4) * Math.PI
+      const h = y
+      out += 13 * Math.sin(e)
+      y = h * 0.5 * (1 + Math.cos(e)) + 0.5
+    }
+    return new THREE.Vector3(q.x + q.nx * out, y, q.z + q.nz * out)
+  }
+  const main = sheet(rings, around.length - 1, (i, j) => ({ p: point(around[j], i), u: around[j].s * uScale, v: (i / rings) * run }))
+  // The other side of the quilt shows as a bound edge along the hem.
+  const hem = sheet(4, around.length - 1, (i, j) => ({ p: point(around[j], rings + i), u: around[j].s, v: i * 12 }))
+  const g = new THREE.Group()
+  g.add(new THREE.Mesh(main, material), new THREE.Mesh(hem, lining))
+  g.traverse((o) => {
+    o.castShadow = true
+    o.receiveShadow = true
+  })
+  return g
+}
+
+/** A smooth-shaded unit ball, joined up once and cloned for every heap. */
+let ball: THREE.BufferGeometry | undefined
+
+/** A dropped piece of clothing: a soft heap with folds running over it, about `d` across and `h` high. Origin: its middle. */
+export function crumpled(d: number, h: number, material: THREE.Material, seed: number) {
+  if (!ball) {
+    const raw = new THREE.IcosahedronGeometry(1, 6)
+    raw.deleteAttribute('normal')
+    raw.deleteAttribute('uv')
+    ball = mergeVertices(raw, 0.001)
+    ball.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(ball.attributes.position.count * 2), 2))
+  }
+  const geo = ball.clone()
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const uv = geo.attributes.uv as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)]
+    // Two sets of sharp-crested folds crossing over a lumpy blob.
+    const a = 1 - Math.abs(Math.sin(x * 3.1 + 1.7 * Math.sin(z * 2.3 + seed) + seed * 2.1))
+    const b = 1 - Math.abs(Math.sin(z * 3.7 + 1.4 * Math.sin(x * 2.6 - seed) + y * 1.5 + seed))
+    const k = 0.8 + 0.12 * a * a + 0.12 * b * b + 0.13 * Math.sin(Math.atan2(z, x) * 3 + seed)
+    pos.setXYZ(i, (x * k * d) / 2, (y * (k + 0.1 * a) * h) / 2, (z * k * d) / 2)
+    uv.setXY(i, x * d * 0.0005, z * d * 0.0005)
+  }
+  geo.computeVertexNormals()
   return place(new THREE.Mesh(geo, material), [0, 0, 0], {})
 }

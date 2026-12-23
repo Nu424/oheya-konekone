@@ -74,6 +74,18 @@ function migrate(layout: Layout) {
     })
   }
   layout.items.push(...added)
+  // Bath lids (2026-12): on / off became a choice of lids.
+  for (const it of layout.items) if (it.type === 'bathtub' && typeof it.params.lid === 'boolean') it.params = { ...it.params, lid: it.params.lid ? 'roll' : 'none' }
+  // Chairs (2026-12): a stool is a `stool`; stacking chairs are meeting chairs without casters.
+  for (const it of layout.items) {
+    const q = it.params
+    if (it.type === 'diningChair' && q.style === 'stool') {
+      it.type = 'stool'
+      const color = q.frameColor ?? '#b8875a'
+      it.params = { kind: 'wood', height: q.seatHeight ?? 440, color, frame: color }
+    }
+    if (it.type === 'foldingChair' && q.style === 'stacking') it.params = { ...q, style: 'meeting', casters: false, folded: false }
+  }
   // kotatsu (2026-11): now an option of the low table (and the dining table and desk).
   for (const it of layout.items) {
     if (it.type !== 'kotatsu') continue

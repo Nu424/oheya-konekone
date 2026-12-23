@@ -96,3 +96,21 @@ describe('kotatsu migration', () => {
     expect(r.layout.items[0]).toMatchObject({ type: 'lowTable', params: { width: 900, height: 380, kotatsu: false, topColor: '#6b4a34' } })
   })
 })
+
+describe('asset refinement migrations', () => {
+  const load = (type: string, params: Record<string, unknown>) => {
+    const r = parseLayout({ room: {}, items: [{ id: 'a', type, position: [1000, 0, 1000], rotation: 0, params }] })
+    if (!r.ok) throw new Error('layout refused')
+    return r.layout.items[0]
+  }
+  it('turns the stool style of the chair into a stool', () => {
+    expect(load('diningChair', { style: 'stool', seatHeight: 600, frameColor: '#6b4a34' })).toMatchObject({ type: 'stool', params: { kind: 'wood', height: 600, color: '#6b4a34' } })
+  })
+  it('turns a stacking chair into a meeting chair without casters', () => {
+    expect(load('foldingChair', { style: 'stacking', seatColor: '#9fb5a5' })).toMatchObject({ type: 'foldingChair', params: { style: 'meeting', casters: false, seatColor: '#9fb5a5' } })
+  })
+  it('turns the bath lid switch into a kind of lid', () => {
+    expect(load('bathtub', { lid: true }).params.lid).toBe('roll')
+    expect(load('bathtub', { lid: false }).params.lid).toBe('none')
+  })
+})

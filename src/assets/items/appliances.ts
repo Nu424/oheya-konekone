@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { mat, printedMat } from '../../three/materials'
 import { drawnTexture } from '../../three/textures'
-import { box, cyl, deg, group, lathe, merged, panel, panelOn, tube } from '../kit'
+import { cyl, deg, group, lathe, merged, panel, panelOn, tube } from '../kit'
 import { p } from '../params'
-import { hollowBox, hollowCylinder } from '../parts'
+import { hollowBox, hollowCylinder, roundedBody, printedFace } from '../parts'
 import { defineAsset } from '../types'
 
 /** Small kitchen appliances that sit on racks, counters and shelves. */
@@ -46,7 +46,7 @@ export const microwave = defineAsset({
     // Turntable, its roller ring and the lamp.
     g.add(cyl(doorW * 0.34, doorW * 0.34, 4, mat('glass', '#cfe2ea', { opacity: 0.5 }), [dx, 34, -10], { segments: 40 }))
     g.add(cyl(doorW * 0.2, doorW * 0.2, 8, mat('plastic', '#5a5a5a'), [dx, 26, -10], { open: true, segments: 32 }))
-    g.add(panelOn(40, 3, 30, mat('emissive', '#fff3dc', { intensity: open > 0.05 ? 1.5 : 0.05 }), dx + doorW * 0.3, H - 24, -D / 2 + 60, { edge: 1 }))
+    g.add(panelOn(40, 3, 30, mat('emissive', '#fff3dc', { intensity: open > 0.05 ? 1.5 : 0.05 }), dx + doorW * 0.3, H - 15.5, -D / 2 + 60, { edge: 1 }))
     g.add(panelOn(panelW - 6, H - 22, 6, dark, W / 2 - panelW / 2 - 3, 15, D / 2 - 20 + 3, { edge: 2 }))
     const print = new THREE.Mesh(new THREE.PlaneGeometry(panelW * 0.78, H * 0.62), microPanel(size))
     print.position.set(W / 2 - panelW / 2 - 3, H * 0.6, D / 2 - 13)
@@ -123,65 +123,86 @@ export const riceCooker = defineAsset({
     color: p.color('本体', '#f4f4f2', { swatches: WHITES }),
   },
   build({ size, open, color }) {
-    const s = size === 'medium' ? 1.15 : 1
-    const W = 250 * s
+    const s = size === 'medium' ? 1.12 : 1
+    const W = 248 * s
     const D = 300 * s
-    const H = 200 * s
-    const body = mat('plastic', color, { roughness: 0.32 })
+    const H = 168 * s
+    const R = 78 * s
+    const light = !['#2b2b2e', '#c94a3c'].includes(color)
+    const body = color === '#c9ccd0' ? mat('stainless', color) : mat('plastic', color, { roughness: 0.28 })
+    const trim = mat('plastic', light ? '#b9bcbf' : '#1c1c1f', { roughness: 0.4 })
     const g = group()
-    // Rounded body: a lathe profile scaled into an oval.
-    const shell = lathe(
-      [
-        [0, 0],
-        [0.44, 0],
-        [0.5, 0.06],
-        [0.5, 0.8],
-        [0.46, 0.92],
-        // A well for the inner pot, so the cooker is hollow when the lid opens.
-        [0.4, 0.92],
-        [0.4, 0.3],
-        [0, 0.3],
-      ],
-      body,
-      [0, 0, 0],
-      { segments: 40 },
-    )
-    shell.scale.set(W, H, D)
-    g.add(shell)
-    // Front control panel with a small display.
-    // A flush control panel on the curved front, with a small display.
-    g.add(panel(W * 0.34, H * 0.24, 6, mat('plastic', '#2b2b2e', { roughness: 0.3 }), [0, H * 0.5, D / 2 - 2.5], { edge: 3 }))
-    g.add(box(W * 0.2, H * 0.07, 1, mat('emissive', '#ffb36b', { intensity: 0.6 }), [0, H * 0.53, D / 2 + 1]))
-    for (const s of [-1, 0, 1]) g.add(cyl(5, 5, 2, mat('plastic', '#d9dcdf'), [s * 22, H * 0.43, D / 2 + 1], { rot: [Math.PI / 2, 0, 0], segments: 12 }))
-    // Lid with the release button; hinged at the back.
-    const lid = new THREE.Group()
-    const top = lathe(
-      [
-        [0, 0],
-        [0.47, 0],
-        [0.44, 0.06],
-        [0.3, 0.1],
-        [0, 0.11],
-      ],
-      body,
-      [0, 0, 0],
-      { segments: 40 },
-    )
-    top.scale.set(W, H, D)
-    top.position.z = D / 2
-    lid.add(top)
-    lid.add(panel(W * 0.22, 14, 34, mat('plastic', '#d9dcdf'), [0, H * 0.04, D * 0.9], { edge: 6 }))
-    lid.position.set(0, H * 0.92, -D / 2)
-    lid.rotation.x = open ? -deg(80) : 0
-    g.add(lid)
-    // Inner pot (dark non-stick inside, a lip on the rim) with rice in it.
-    const pot = hollowCylinder(W * 0.36, H * 0.6, 3, mat('metal', '#3a3b3e', { roughness: 0.45 }), { lip: 6 })
-    pot.position.y = H * 0.3
-    pot.scale.z = D / W
+    // Body: rounded corners, a slight belly, and a well for the pot.
+    g.add(roundedBody(W, D, R, [[W / 2 - 1, 0], [22, 0], [16, 3], [6, 16], [1, 50], [0, 90], [2, H - 14], [5, H - 4], [10, H], [22, H], [26, H - 4], [27, 40], [40, 32], [W / 2 - 1, 30]], body))
+    g.add(roundedBody(W + 2, D + 2, R, [[14, 1], [9, 6], [3.5, 20], [4.5, 21]], trim))
+    // Steam-side hinge housing at the back.
+    g.add(panelOn(W * 0.46, 40, 26, body, 0, H - 24, -D / 2 + 6, { edge: 8 }))
+    // Carrying handle: an arch lying back along the sides.
+    const hy = H - 26
+    g.add(tube([[-W / 2 - 3, hy, 10], [-W / 2 - 5, hy + 8, -D * 0.3], [-W * 0.4, hy + 14, -D / 2 - 14], [0, hy + 16, -D / 2 - 22], [W * 0.4, hy + 14, -D / 2 - 14], [W / 2 + 5, hy + 8, -D * 0.3], [W / 2 + 3, hy, 10]], 6.5, trim, { segments: 60, tension: 0.5 }))
+    for (const e of [-1, 1]) g.add(cyl(13, 13, 8, trim, [e * (W / 2 + 1), hy, 10], { rot: [0, 0, Math.PI / 2], segments: 20 }))
+    // Inner pot: thick walled, a rolled rim, grey ceramic inside, with rice in it.
+    const pot = hollowCylinder(W * 0.355, H - 40, 4, mat('metal', '#4a4644', { roughness: 0.4 }), { lip: 9 })
+    pot.position.y = 38
+    pot.scale.z = (D - 62) / (W - 62)
     g.add(pot)
-    const rice = cyl(W * 0.355, W * 0.355, 4, mat('ceramic', '#f7f4ec', { roughness: 0.8 }), [0, H * 0.72, 0], { segments: 32 })
-    rice.scale.z = D / W
+    const rice = lathe([[0, 6], [W * 0.2, 5], [W * 0.33, 0], [W * 0.34, -4], [0, -4]], mat('ceramic', '#f7f4ec', { roughness: 0.85 }), [0, H * 0.66, 0], { segments: 32 })
+    rice.scale.z = pot.scale.z
     g.add(rice)
+    // Lid: a gently domed cap that overhangs the body, with the controls printed on its sloping front.
+    const lid = new THREE.Group()
+    const cap = roundedBody(W, D, R, [[W / 2 - 1, 2], [9, 2], [3, 5], [1, 14], [4, 26], [13, 37], [30, 43], [60, 46], [W / 2 - 1, 47]], body)
+    cap.position.z = D / 2
+    lid.add(cap)
+    const pw = W * 0.6
+    const ph = 74 * s
+    const plate = panel(pw + 10, ph + 10, 3, mat('gloss', light ? '#24262a' : '#101114', { roughness: 0.2 }), [0, 47.5, D * 0.76], { edge: 1.4 })
+    plate.rotation.x = -Math.PI / 2 + 0.09
+    lid.add(plate)
+    const face = printedFace('rice-cooker', pw, ph, (ctx, w, h) => {
+      ctx.fillStyle = '#1b1d20'
+      ctx.fillRect(0, 0, w, h)
+      ctx.fillStyle = '#c5d3c4'
+      ctx.fillRect(w * 0.3, h * 0.1, w * 0.4, h * 0.46)
+      ctx.fillStyle = '#20302a'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = `bold ${h * 0.26}px monospace`
+      ctx.fillText('7:00', w / 2, h * 0.35)
+      ctx.font = `${h * 0.1}px sans-serif`
+      const key = (x: number, y: number, t: string, c: string) => {
+        ctx.strokeStyle = c
+        ctx.lineWidth = 2.5
+        ctx.beginPath()
+        ctx.ellipse(x, y, w * 0.095, h * 0.13, 0, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.fillStyle = c
+        ctx.fillText(t, x, y)
+      }
+      key(w * 0.14, h * 0.34, '保温', '#d9dcdf')
+      key(w * 0.86, h * 0.34, '炊飯', '#ef8f62')
+      ;['予約', 'お米', 'メニュー', '時', '分'].forEach((t, i) => key(w * (0.14 + i * 0.18), h * 0.79, t, '#aeb3b8'))
+    })
+    face.position.set(0, 47.5 + 1.8, D * 0.76 + 0.15)
+    face.rotation.x = -Math.PI / 2 + 0.09
+    lid.add(face)
+    // Steam vent towards the back, and the catch at the front.
+    lid.add(roundedBody(W * 0.34, 52, 16, [[20, 0], [4, 0], [0, 3], [0, 8], [5, 11], [25, 11]], trim).translateY(43).translateZ(D * 0.3))
+    const vents: THREE.Mesh[] = []
+    for (let k = 0; k < 5; k++) vents.push(panel(5, 2, 22, mat('matte', '#17181a'), [(k - 2) * 12, 54, D * 0.3], { edge: 0.6 }))
+    lid.add(merged(vents, mat('matte', '#17181a'), { castShadow: false }))
+    lid.add(panel(W * 0.26, 13, 22, trim, [0, 17, D - 6], { edge: 5 }))
+    // Inside of the lid: a steel plate with its packing.
+    const under = cyl(W * 0.36, W * 0.36, 6, mat('stainless', '#c9ccd0'), [0, 0, D / 2], { segments: 40 })
+    under.scale.z = pot.scale.z
+    const seal = new THREE.Mesh(new THREE.TorusGeometry(W * 0.36, 5, 8, 48), mat('rubber', '#55585c'))
+    seal.rotation.x = Math.PI / 2
+    seal.scale.y = pot.scale.z
+    seal.position.set(0, 0, D / 2)
+    lid.add(under, seal)
+    lid.position.set(0, H, -D / 2)
+    lid.rotation.x = open ? -deg(82) : 0
+    g.add(lid)
     return g
   },
 })
@@ -200,38 +221,62 @@ export const kettle = defineAsset({
   build({ style, color }) {
     const g = group()
     const body = color === '#d7d9dc' ? mat('stainless', color) : mat('plastic', color, { roughness: 0.3 })
-    g.add(cyl(88, 92, 18, mat('plastic', '#1f1f22', { roughness: 0.4 }), [0, 9, 0], { segments: 36 }))
+    const black = mat('plastic', '#1f1f22', { roughness: 0.4 })
+    // Power base: a flat dish with a cable leaving at the back, and the coupling in the middle.
+    g.add(lathe([[0, 0], [90, 0], [92, 5], [88, 13], [74, 17], [0, 17]], black, [0, 0, 0], { segments: 44 }), cyl(24, 24, 8, black, [0, 19, 0], { segments: 24 }))
+    g.add(tube([[0, 6, -86], [14, 4, -112], [46, 4, -120], [70, 4, -108]], 3.5, black, { segments: 24, tension: 0.5 }))
     if (style === 'round') {
-      g.add(
-        lathe(
-          [
-            [0, 18],
-            [78, 18],
-            [84, 60],
-            [80, 170],
-            [64, 200],
-            [0, 205],
-          ],
-          body,
-          [0, 0, 0],
-          { segments: 40 },
-        ),
-      )
-      g.add(cyl(30, 30, 14, mat('plastic', '#3a3b3e'), [0, 205, 0], { segments: 24 }))
-      // Handle on the back, spout at the front.
-      g.add(tube([[0, 55, -78], [0, 62, -128], [0, 165, -128], [0, 182, -66]], 13, mat('plastic', '#1f1f22', { roughness: 0.35 }), { segments: 28, tension: 0.4 }))
-      // Spout: a short tapered tube rising forward from the upper front.
-      const spout = cyl(9, 20, 80, body, [0, 0, 0], { segments: 18 })
-      spout.position.set(0, 168, 92)
-      spout.rotation.x = deg(52)
-      g.add(spout)
+      // The jug: a smooth belly whose rim is drawn out into a beak at the front.
+      const jug = lathe([[0, 20], [70, 20], [79, 24], [83, 40], [84, 70], [80, 120], [72, 165], [67, 190], [66, 202], [62, 203], [61, 196], [0, 194]], body, [0, 0, 0], { segments: 64 })
+      const pos = jug.geometry.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < pos.count; i++) {
+        const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)]
+        const q = Math.hypot(x, z)
+        if (y < 118 || q < 40) continue
+        const k = Math.exp(-Math.pow(Math.atan2(x, z) / 0.36, 2)) * Math.pow((y - 118) / 84, 1.5)
+        pos.setXYZ(i, x * (1 - 0.1 * k), y + 5 * k, z + 42 * k)
+      }
+      jug.geometry.computeVertexNormals()
+      g.add(jug)
+      // Lid with a push button, handle with the switch at its foot, water window on the side.
+      g.add(lathe([[0, 0], [60, 0], [61, 6], [50, 13], [0, 17]], black, [0, 194, 0], { segments: 40 }), panelOn(34, 7, 22, mat('plastic', '#3a3b3e'), 0, 208, -34, { edge: 3 }))
+      g.add(tube([[0, 200, -56], [0, 210, -92], [0, 196, -124], [0, 120, -134], [0, 60, -118], [0, 42, -78]], 12, black, { segments: 44, tension: 0.5 }))
+      g.add(panel(20, 8, 24, mat('emissive', '#7db4e8', { intensity: 0.5 }), [0, 44, -112], { edge: 3 }))
+      const win = panel(14, 92, 4, mat('gloss', '#5e6b74', { roughness: 0.15 }), [80, 98, 0], { edge: 1.8 })
+      win.rotation.set(0, Math.PI / 2, 0)
+      win.rotateX(-0.06)
+      g.add(win)
+      for (const [y, x] of [[70, 83], [98, 81.5], [126, 79.5]]) g.add(panel(1.5, 1.5, 9, mat('plastic', '#e9edf0'), [x + 1, y, 0], { edge: 0 }))
     } else {
-      g.add(cyl(62, 66, 160, body, [0, 98, 0], { segments: 36 }))
-      g.add(cyl(52, 62, 14, body, [0, 185, 0], { segments: 36 }))
-      g.add(cyl(14, 14, 18, mat('wood', '#6b4a34'), [0, 200, 0], { segments: 16 }))
-      g.add(tube([[0, 70, -60], [0, 80, -100], [0, 170, -100], [0, 180, -58]], 10, mat('wood', '#6b4a34'), { segments: 24, tension: 0.4 }))
-      // Gooseneck spout.
-      g.add(tube([[0, 40, 60], [0, 60, 110], [0, 140, 140], [0, 190, 175]], 6, body, { segments: 30, tension: 0.5 }))
+      // Drip kettle: a low cone with a long gooseneck that starts near the bottom and tapers.
+      g.add(lathe([[0, 20], [76, 20], [80, 26], [78, 50], [58, 148], [54, 158], [50, 159], [0, 158]], body, [0, 0, 0], { segments: 48 }))
+      g.add(lathe([[0, 0], [49, 0], [47, 6], [14, 11], [0, 11]], body, [0, 159, 0], { segments: 40 }), cyl(5, 5, 10, black, [0, 173, 0], { segments: 12 }), lathe([[0, 0], [10, 0], [15, 8], [13, 19], [0, 22]], mat('wood', '#6b4a34'), [0, 176, 0], { segments: 20 }))
+      const wood = mat('wood', '#6b4a34')
+      g.add(tube([[0, 146, -52], [0, 158, -76], [0, 156, -100]], 5, body, { segments: 14, tension: 0.5 }), tube([[0, 160, -84], [0, 160, -112], [0, 130, -124], [0, 72, -118]], 10, wood, { segments: 30, tension: 0.5 }))
+      const neck = new THREE.CatmullRomCurve3(([[0, 44, 66], [0, 48, 98], [0, 88, 124], [0, 140, 132], [0, 172, 150], [0, 176, 172], [0, 166, 186]] as const).map((q) => new THREE.Vector3(...q)), false, 'catmullrom', 0.5)
+      const geo = new THREE.TubeGeometry(neck, 50, 6, 14, false)
+      const pos = geo.attributes.position as THREE.BufferAttribute
+      const nor = geo.attributes.normal as THREE.BufferAttribute
+      for (let i = 0; i < pos.count; i++) {
+        const k = 6 * Math.pow(1 - Math.floor(i / 15) / 50, 2)
+        pos.setXYZ(i, pos.getX(i) + nor.getX(i) * k, pos.getY(i) + nor.getY(i) * k, pos.getZ(i) + nor.getZ(i) * k)
+      }
+      const spout = new THREE.Mesh(geo, body)
+      spout.castShadow = true
+      g.add(spout)
+      // Temperature control on the base.
+      const ui = printedFace('kettle-ui', 60, 14, (ctx, w, h) => {
+        ctx.fillStyle = '#101113'
+        ctx.fillRect(0, 0, w, h)
+        ctx.fillStyle = '#ffb37a'
+        ctx.font = `bold ${h * 0.7}px monospace`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('− 92℃ +', w / 2, h / 2)
+      })
+      ui.position.set(0, 16, 82.5)
+      ui.rotation.x = -deg(74)
+      g.add(ui)
     }
     return g
   },
@@ -262,8 +307,9 @@ export const toaster = defineAsset({
     const steel = mat('chrome', '#cfd2d5', { roughness: 0.2 })
     const rack: THREE.Mesh[] = []
     for (let x = -chamberW / 2 + 30; x < chamberW / 2 - 20; x += 18) rack.push(cyl(1.5, 1.5, D - 40, steel, [-W / 2 + chamberW / 2 + x, 80, 0], { rot: [Math.PI / 2, 0, 0], segments: 6 }))
+    for (const z of [-D / 2 + 34, D / 2 - 34]) rack.push(cyl(2, 2, chamberW - 20, steel, [-W / 2 + chamberW / 2, 78, z], { rot: [0, 0, Math.PI / 2], segments: 6 }))
     g.add(merged(rack, steel, { castShadow: false }))
-    for (const y of [30, 190]) g.add(cyl(5, 5, chamberW - 30, mat('emissive', '#ff8a3d', { intensity: open ? 0.6 : 0.3 }), [-W / 2 + chamberW / 2, y, -40], { rot: [0, 0, Math.PI / 2], segments: 10 }))
+    for (const y of [30, 190]) g.add(cyl(5, 5, chamberW - 20, mat('emissive', '#ff8a3d', { intensity: open ? 0.6 : 0.3 }), [-W / 2 + chamberW / 2, y, -40], { rot: [0, 0, Math.PI / 2], segments: 10 }))
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(cyl(8, 8, 8, mat('rubber', '#2a2a2a'), [sx * 150, 4, sz * 110], { segments: 12 }))
     // Drop-down glass door with its handle.
     const door = new THREE.Group()

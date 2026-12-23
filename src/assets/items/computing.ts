@@ -3,6 +3,7 @@ import { mat, printedMat } from '../../three/materials'
 import { drawnTexture, rng } from '../../three/textures'
 import { box, boxOn, cyl, deg, group, merged, panel, panelOn, roundedRect, extrude } from '../kit'
 import { p } from '../params'
+import { rod } from '../parts'
 import { defineAsset } from '../types'
 
 /** What a screen shows. Shared by monitors, laptops and the TV. */
@@ -93,15 +94,17 @@ export const monitor = defineAsset({
     orientation: p.select('向き', { landscape: '横置き', portrait: '縦置き' }, 'landscape', { group: '形' }),
     stand: p.select('スタンド', { stand: '標準スタンド', arm: 'モニターアーム' }, 'stand', { group: '形' }),
     screen: p.select('画面', SCREEN_CONTENT, 'wallpaper'),
+    lightBar: p.bool('モニターライト', false),
     color: p.color('本体', '#1d1d20', { swatches: BLACKS }),
   },
   presets: [
+    { name: 'モニターライトつき', params: { lightBar: true, screen: 'code' } },
     { name: '縦置き（コード用）', params: { orientation: 'portrait', screen: 'code' } },
     { name: 'ウルトラワイド', params: { inches: 34, aspect: 'ultrawide' } },
     { name: 'アームで浮かせる', params: { stand: 'arm' } },
     { name: '白', params: { color: '#f2f2f0', screen: 'doc' } },
   ],
-  build({ inches, aspect, orientation, stand, screen, color }) {
+  build({ inches, aspect, orientation, stand, screen, lightBar, color }) {
     const diag = inches * 25.4
     const ratio = aspect === 'ultrawide' ? 21 / 9 : 16 / 9
     const sh = diag / Math.sqrt(1 + ratio * ratio)
@@ -151,6 +154,16 @@ export const monitor = defineAsset({
       arm2.rotation.x = deg(-12)
       g.add(arm2)
       head.position.set(0, 300 + halfH * 0.6, 120)
+    }
+    if (lightBar) {
+      // A light bar hooked over the top edge, shining down in front of the screen.
+      const len = Math.min(450, (portrait ? ph : pw) * 0.8)
+      const y = portrait ? pw / 2 : ph / 2 - 4
+      const lm = mat('aluminum', '#3a3b3e')
+      const lit = cyl(7.5, 7.5, len - 50, mat('emissive', '#fff6e6', { intensity: 2 }), [0, y + 12, 24], { rot: [0, 0, Math.PI / 2], segments: 14 })
+      lit.userData.noShadow = true
+      face.add(cyl(11, 11, len, lm, [0, y + 18, 27], { rot: [0, 0, Math.PI / 2], segments: 20 }), lit)
+      face.add(panel(46, 6, 46, lm, [0, y + 3, 4], { edge: 2 }), panel(46, 34, 10, lm, [0, y - 10, -14], { edge: 2 }), rod([0, y + 4, 12], [0, y + 18, 26], 7, lm))
     }
     face.position.copy(head.position)
     face.rotation.x = head.rotation.x
@@ -344,9 +357,25 @@ export const desktopPC = defineAsset({
     } else {
       g.add(boxOn(2, H * 0.3, D * 0.5, mat('matte', '#202022'), -W / 2 - 0.5, foot + H * 0.6, -D * 0.15))
     }
+    // Vents in the top, expansion slots and ports at the back.
+    const vm = mat('matte', '#17181a')
+    const slots: THREE.Mesh[] = []
+    for (let k = 0; k < 16; k++) slots.push(panel(W - 70, 1.6, 5, vm, [bay / 2, foot + H + 0.2, -D / 2 + 60 + k * 11], { edge: 0.5 }))
+    for (let k = 0; k < 6; k++) slots.push(panel(96, 7, 1.6, vm, [bay / 2 + 20, foot + H * 0.24 + k * 21, -D / 2 - 0.2], { edge: 0.5 }))
+    for (let k = 0; k < 9; k++) slots.push(panel(96, 4, 1.6, vm, [bay / 2 + 20, foot + H * 0.62 + k * 11, -D / 2 - 0.2], { edge: 0.5 }))
+    g.add(merged(slots, vm, { castShadow: false }))
+    g.add(panel(40, 118, 3, mat('stainless', '#b9bcc0'), [-W / 2 + bay + 34, foot + H * 0.72, -D / 2 - 0.4], { edge: 0.8 }))
+    for (let k = 0; k < 5; k++) g.add(panel(22, 10, 4, mat('plastic', k % 2 ? '#2f5f9f' : '#1b1c1f'), [-W / 2 + bay + 34, foot + H * 0.72 - 44 + k * 21, -D / 2 - 1.2], { edge: 1 }))
     // Front panel with a mesh intake and a power button.
     g.add(panelOn(W + 4, H - 6, 14, body, 0, foot + 3, D / 2, { edge: 4 }))
-    g.add(panelOn(W - 50, H * 0.7, 2, mat('matte', '#202022'), 0, foot + H * 0.12, D / 2 + 7.5, { edge: 1 }))
+    g.add(panelOn(W - 44, H * 0.72, 2, vm, 0, foot + H * 0.1, D / 2 + 6.4, { edge: 0.8 }))
+    // The intake: slim bars over the dark behind.
+    const bars: THREE.Mesh[] = []
+    const nb = Math.round((W - 50) / 11)
+    for (let k = 0; k <= nb; k++) bars.push(panel(5, H * 0.72, 4, body, [-(W - 50) / 2 + ((W - 50) * k) / nb, foot + H * 0.46, D / 2 + 8], { edge: 1.4 }))
+    g.add(merged(bars, body, { castShadow: false }))
+    // Front ports.
+    for (const [k, pw] of [[0, 14], [1, 14], [2, 9]] as const) g.add(panel(pw, 6, 2, vm, [-W / 2 + 40 + k * 24, foot + H - 40, D / 2 + 7.2], { edge: 0.8 }))
     g.add(cyl(9, 9, 4, mat('chrome', '#d0d3d6'), [W / 2 - 34, foot + H - 40, D / 2 + 8], { rot: [Math.PI / 2, 0, 0], segments: 20 }))
     g.add(cyl(10, 10, 2, mat('emissive', glow, { intensity: 1.6 }), [W / 2 - 34, foot + H - 40, D / 2 + 7.5], { rot: [Math.PI / 2, 0, 0], segments: 20 }))
     return g

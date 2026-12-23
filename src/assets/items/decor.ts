@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { mat, SWATCHES } from '../../three/materials'
 import { HEADLESS, rng, pileTexture } from '../../three/textures'
-import { cyl, deg, extrude, group, lathe, panelOn, roundedRect, tube } from '../kit'
+import { cyl, deg, extrude, group, lathe, panelOn, roundedRect, tube, merged, panel } from '../kit'
 import { p } from '../params'
 import { drapery, pillow, roundCushion } from '../soft'
+import { rod } from '../parts'
 import { defineAsset } from '../types'
 
 // ---------------------------------------------------------------------------
@@ -171,8 +172,16 @@ export const curtain = defineAsset({
     const o = open / 100
     // Rail
     const rail = mat('metal', '#d7d9dc', { roughness: 0.35 })
-    g.add(panelOn(W + 100, 30, 40, rail, 0, H + 20, -40))
-    for (const s of [-1, 1]) g.add(panelOn(20, 40, 80, rail, s * (W / 2 + 40), H + 20, -70))
+    g.add(panelOn(W + 100, 30, 40, rail, 0, H + 7, -40))
+    for (const s of [-1, 1]) g.add(panelOn(20, 40, 80, rail, s * (W / 2 + 40), H + 7, -70))
+    // Runners and hooks carry the cloth along the rail.
+    const runners = (x0: number, x1: number, z: number) => {
+      const n = Math.max(3, Math.round((x1 - x0) / 130))
+      const hooks: THREE.Mesh[] = []
+      const m = mat('plastic', '#eceae5')
+      for (let i = 0; i <= n; i++) hooks.push(panel(7, 34, 4, m, [x0 + ((x1 - x0) * i) / n, H - 3, z], { edge: 1 }))
+      return merged(hooks, m, { castShadow: false })
+    }
     // Drape panels: each covers half the rail when closed, gathered toward the sides when open.
     const half = W / 2 + 30
     const pw = Math.max(W * 0.11, half * (1 - o * 0.82))
@@ -181,7 +190,7 @@ export const curtain = defineAsset({
     for (const s of [-1, 1]) {
       const drape = drapery(pw, H, folds, Math.min(amp, 70), fab)
       drape.position.set(s * (W / 2 + 30 - pw / 2), H / 2, -15)
-      g.add(drape)
+      g.add(drape, runners(drape.position.x - pw / 2 + 20, drape.position.x + pw / 2 - 20, -24))
     }
     if (lace) {
       const lm = mat('fabric', '#fbfaf6', { side: THREE.DoubleSide, roughness: 0.95 })
@@ -191,6 +200,7 @@ export const curtain = defineAsset({
       laceM.depthWrite = false
       const lp = drapery(W + 40, H - 30, Math.round(W / 110), 14, laceM)
       lp.position.set(0, H / 2 + 15, -55)
+      g.add(runners(-W / 2, W / 2, -55))
       lp.castShadow = false
       lp.userData.noShadow = true
       g.add(lp)
@@ -232,7 +242,8 @@ export const roomDivider = defineAsset({
     } else {
       g.add(panelOn(W + 40, 30, 40, metal, 0, -30, 0))
     }
-    const hem = top - 15
+    // The heading tucks into the rail, or wraps the rod.
+    const hem = rail === 'rod' ? top + 12 : top + 3
     const drop = Math.max(100, H + hem)
     const lace = fabric === 'lace'
     const m0 = mat('fabric', color, { side: THREE.DoubleSide, roughness: lace ? 0.95 : undefined })
@@ -332,6 +343,12 @@ function leafMesh(shape: THREE.Shape, len: number, curl: number, m: THREE.Materi
   return mesh
 }
 
+/** Where the stalk joins a leaf: past the notch at its base. */
+function onLeaf(leaf: THREE.Object3D, len: number): [number, number, number] {
+  leaf.updateMatrix()
+  return new THREE.Vector3(0, len * 0.14, 0).applyMatrix4(leaf.matrix).toArray()
+}
+
 export const plant = defineAsset({
   type: 'plant',
   label: '観葉植物',
@@ -413,7 +430,7 @@ export const plant = defineAsset({
         leaf.position.set(...stemTop)
         leaf.rotation.order = 'YXZ'
         leaf.rotation.set(-deg(55 + r() * 25), -a + Math.PI / 2, 0)
-        g.add(leaf)
+        g.add(leaf, rod(stemTop, onLeaf(leaf, len), 5, stemM))
       }
       return g
     }
@@ -422,6 +439,7 @@ export const plant = defineAsset({
     const trunkTop = potH + top * 0.55
     g.add(tube([[0, potH - 10, 0], [20, potH + top * 0.25, -10], [-10, trunkTop, 15]], kind === 'olive' ? 10 : 14, stemM))
     const crownY = potH + top * 0.72
+    const twigs: THREE.Mesh[] = []
     const crownR = top * (kind === 'olive' ? 0.28 : 0.32)
     const n = kind === 'olive' ? 70 : Math.max(16, Math.round(top / 45))
     for (let i = 0; i < n; i++) {
@@ -437,8 +455,11 @@ export const plant = defineAsset({
       leaf.lookAt(pos[0] * 3, pos[1] + crownR, pos[2] * 3)
       leaf.rotateX(deg(70))
       g.add(leaf)
-      if (kind === 'umbellata' && i % 2 === 0) g.add(tube([[0, trunkTop - 40, 0], [pos[0] * 0.6, (trunkTop + pos[1]) / 2, pos[2] * 0.6], pos], 5, stemM))
+      // Every leaf hangs on something: a petiole of its own, or (olive) a twig shared by the leaves around it.
+      if (kind === 'umbellata') g.add(tube([[-10, trunkTop - 40, 15], [pos[0] * 0.6, (trunkTop + pos[1]) / 2, pos[2] * 0.6], pos, onLeaf(leaf, len)], 5, stemM, { segments: 12 }))
+      else twigs.push(tube([[-10, trunkTop - (i % 7) * top * 0.03, 15], [pos[0] * 0.55, trunkTop + (pos[1] - trunkTop) * 0.62, pos[2] * 0.55], pos], 2.4, stemM, { segments: 7 }))
     }
+    if (twigs.length) g.add(merged(twigs, stemM))
     return g
   },
 })
@@ -533,7 +554,7 @@ export const mirror = defineAsset({
         g.add(panelOn(36, 26, 380, fm, s * postX, 0, -60, { edge: 4 }))
         g.add(cyl(16, 16, 22, mat('powder', '#2b2b2b'), [s * (postX - 22), pivotY, 0], { rot: [0, 0, Math.PI / 2], segments: 20 }))
       }
-      g.add(panelOn(W + 56, 24, 24, fm, 0, 80, -80, { edge: 3 })) // stretcher
+      g.add(panelOn(W + 56, 24, 24, fm, 0, 14, -80, { edge: 3 })) // stretcher
       const pivot = new THREE.Group()
       pivot.position.set(0, pivotY, 0)
       m.position.y = -H / 2
@@ -621,37 +642,59 @@ export const trashCan = defineAsset({
         }
     }
     const lidM = steel ? mat('stainless', color) : mat('plastic', color, { roughness: 0.3 })
-    const darkSlot = mat('matte', '#2a2826')
-    const lidTop = (o: { open?: number; flap?: boolean }) => {
-      const L = new THREE.Group()
-      if (round) {
-        L.add(cyl(134, 134, 18, lidM, [0, 9, 0], { segments: 48 }))
-        L.add(cyl(110, 134, 12, lidM, [0, 24, 0], { segments: 48 }))
-      } else for (const s of shape === 'slim' ? [-1, 1] : [0]) L.add(panelOn(w + 6, 24, (shape === 'slim' ? d / 2 : d) + 6 - (shape === 'slim' ? 2 : 0), lidM, 0, 0, s * (d / 4), { edge: 6 }))
-      if (o.flap) {
-        // Swing flap: a slot that tips both ways.
-        for (const s of shape === 'slim' ? [-1, 1] : [0]) g.add(panelOn(round ? 150 : w - 50, 2, 26, darkSlot, 0, bodyH + (round ? 29 : 23), s * (d / 4)))
-      }
-      return L
-    }
+    const dark = mat('plastic', '#2b2b2e', { roughness: 0.5 })
+    const cells = shape === 'slim' ? [-1, 1] : [0]
+    const cd = shape === 'slim' ? d / 2 : d
+    /** One lid, its rim at y 0, centred on its bin. */
+    const cap = () =>
+      round
+        ? group(lathe([[0, 0], [134, 0], [134, 10], [126, 22], [96, 31], [0, 34]], lidM, [0, 0, 0], { segments: 48 }))
+        : group(panelOn(w + 6, 16, cd + (shape === 'slim' ? 2 : 6), lidM, 0, 0, 0, { edge: 5 }), panelOn(w - 34, 9, cd - 34, lidM, 0, 13, 0, { edge: 5 }))
     if (lid === 'swing') {
-      const L = lidTop({ flap: true })
-      L.position.y = bodyH
-      g.add(L)
+      // A domed hood with a flap on a pin across it, resting a little ajar.
+      for (const s of cells) {
+        const z = s * (d / 4)
+        const [hw, hd] = round ? [92, 58] : [w / 2 - 32, cd / 2 - 34]
+        const L = new THREE.Group()
+        const s2 = round ? new THREE.Shape().absarc(0, 0, 134, 0, Math.PI * 2, false) : roundedRect(w + 6, cd + (shape === 'slim' ? 2 : 6), 14)
+        const hole = new THREE.Path(roundedRect(hw * 2, hd * 2, 14).getPoints(8))
+        ;(s2 as THREE.Shape).holes.push(hole)
+        L.add(extrude(s2 as THREE.Shape, 26, lidM, [0, 13, 0], { rot: [-Math.PI / 2, 0, 0], bevel: 7 }))
+        const flap = panel(hw * 2 - 5, 7, hd * 2 - 5, steel ? dark : lidM, [0, 17, 0], { edge: 3 })
+        flap.rotation.x = deg(9)
+        L.add(flap, cyl(4, 4, hw * 2 + 8, dark, [0, 14, 0], { rot: [0, 0, Math.PI / 2], segments: 10 }))
+        L.position.set(0, bodyH, z)
+        g.add(L)
+      }
     } else if (lid === 'pedal') {
-      const L = lidTop({})
-      L.position.y = bodyH
-      g.add(L)
-      g.add(panelOn(90, 14, 60, mat('plastic', '#2b2b2e'), 0, 0, (round ? 120 : d / 2) + 20, { edge: 4 }))
+      const front = round ? 118 : d / 2
+      const rear = round ? -118 : -d / 2
+      for (const s of cells) {
+        const L = cap()
+        L.position.set(0, bodyH, s * (d / 4))
+        g.add(L)
+      }
+      // The pedal sticks out of a dark plinth; its rod runs up the back to the hinge.
+      if (round) g.add(cyl(122, 122, 26, dark, [0, 13, 0], { segments: 48 }))
+      else g.add(panelOn(w + 3, 26, d + 3, dark, 0, 0, 0, { edge: 3 }))
+      const pm = mat('stainless', '#c9ccd0')
+      const pedal = panel(74, 5, 62, pm, [0, 16, front + 22], { edge: 2 })
+      pedal.rotation.x = deg(-8)
+      g.add(pedal)
+      g.add(panelOn(76, 30, 18, dark, 0, bodyH - 8, rear - (round ? 12 : 4), { edge: 4 }), cyl(5, 5, 84, pm, [0, bodyH + 10, rear - (round ? 12 : 6)], { rot: [0, 0, Math.PI / 2], segments: 10 }))
+      if (!steel) g.add(panelOn(60, 5, 8, dark, 0, bodyH + 4, (round ? 134 : d / 2 + 3) + 2, { edge: 2 }))
     } else if (lid === 'flip') {
-      // Lid hinged at the back, standing open.
-      const L = lidTop({})
+      // Lids hinged at the back of each bin, standing open.
       const pivot = new THREE.Group()
       pivot.position.set(0, bodyH, round ? -130 : -d / 2)
-      L.position.z = round ? 130 : d / 2
-      pivot.add(L)
+      for (const s of cells) {
+        const L = cap()
+        L.position.z = (round ? 130 : d / 2) + s * (d / 4)
+        pivot.add(L)
+      }
       pivot.rotation.x = -deg(100)
       g.add(pivot)
+      g.add(cyl(5, 5, 90, dark, [0, bodyH, round ? -130 : -d / 2], { rot: [0, 0, Math.PI / 2], segments: 10 }))
     }
     return g
   },

@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { mat, SWATCHES } from '../../three/materials'
-import { cyl, deg, group, panelOn } from '../kit'
+import { cyl, deg, group, panelOn, panel, boxOn, merged } from '../kit'
 import { duvet, pillow, upholstered } from '../soft'
 import { p } from '../params'
+import { rod } from '../parts'
 import { defineAsset } from '../types'
 
 const MATTRESS_W = { single: 970, semiDouble: 1200, double: 1400, queen: 1600 } as const
@@ -221,6 +222,18 @@ function loftLayout(q: LoftParams) {
   return { post, W, L, top, lw, slant, ladder, along }
 }
 
+/**
+ * The bars that keep the posts from racking: two between the posts at either end, and two along the back. The front
+ * (the ladder's side; the right when the ladder is at the foot) stays open so furniture can go under the deck.
+ */
+function loftBraces(q: LoftParams) {
+  const { post, W, L } = loftLayout(q)
+  const r = q.frame === 'wood' ? 14 : 12
+  const levels = q.deckHeight > 1150 ? [190, Math.round(q.deckHeight * 0.58)] : q.deckHeight > 850 ? [190] : []
+  const back = q.ladderSide === 'left' ? 1 : -1
+  return { r, levels, back, x: W / 2 - post / 2, z: L / 2 - post / 2, h: q.frame === 'wood' ? 70 : r * 2 }
+}
+
 export const loftBed = defineAsset({
   type: 'loftBed',
   label: 'ロフトベッド',
@@ -260,6 +273,11 @@ export const loftBed = defineAsset({
       }
     // The deck with its rails and the bedding; the space under it is free.
     parts.push({ min: { x: -W / 2, y: q.deckHeight - 90, z: -L / 2 }, max: { x: W / 2, y: top, z: L / 2 } })
+    const b = loftBraces(q)
+    for (const y of b.levels) {
+      for (const s of [-1, 1]) parts.push({ min: { x: -b.x, y: y - b.h / 2, z: s * b.z - b.r }, max: { x: b.x, y: y + b.h / 2, z: s * b.z + b.r } })
+      parts.push({ min: { x: b.back * b.x - b.r, y: y - b.h / 2, z: -b.z }, max: { x: b.back * b.x + b.r, y: y + b.h / 2, z: b.z } })
+    }
     parts.push({ min: { x: ladder.minX, y: 0, z: ladder.minZ }, max: { x: ladder.maxX, y: top, z: ladder.maxZ } })
     return parts
   },
@@ -267,84 +285,96 @@ export const loftBed = defineAsset({
     const { post, W, L, top, lw, slant, ladder, along } = loftLayout(q)
     const steel = q.frame === 'steel'
     const fm = steel ? mat('powder', q.frameColor) : mat('wood', q.frameColor)
-    const e = steel ? 3 : 2
     const g = group()
     const deck = q.deckHeight
-    // Posts.
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(panelOn(post, top, post, fm, sx * (W / 2 - post / 2), 0, sz * (L / 2 - post / 2), { edge: e, grain: 'y' }))
-    // Deck frame and the board the mattress rests on.
-    const railH = steel ? 60 : 90
-    for (const sx of [-1, 1]) g.add(panelOn(post * 0.6, railH, L - post * 2, fm, sx * (W / 2 - post / 2), deck - railH, 0, { edge: e, grain: 'z' }))
-    for (const sz of [-1, 1]) g.add(panelOn(W - post * 2, railH, post * 0.6, fm, 0, deck - railH, sz * (L / 2 - post / 2), { edge: e, grain: 'x' }))
-    g.add(panelOn(W - post * 2, 12, L - post * 2, steel ? mat('powder', q.frameColor) : mat('wood', '#d9c3a0'), 0, deck - 12, 0, { edge: 1, grain: 'z' }))
-    // Slats show from below as a few cross bars.
-    const n = Math.max(4, Math.round(L / 350))
-    for (let i = 1; i < n; i++) g.add(panelOn(W - post * 2, 20, 30, fm, 0, deck - 32, -L / 2 + (L * i) / n, { edge: 1 }))
-    // Guard rails: two bars on every side, open over the ladder.
-    const bar = steel ? 25 : 40
-    const gap = { from: 0, to: 0, side: q.ladderSide }
-    if (along === 'z') {
-      gap.from = ladder.minZ
-      gap.to = ladder.maxZ
-    } else {
-      gap.from = ladder.minX
-      gap.to = ladder.maxX
+    const px = W / 2 - post / 2
+    const pz = L / 2 - post / 2
+    const cap = mat('rubber', '#2a2a2a')
+    /** A bar between two points: steel tube, or a board on edge (`h` high). */
+    const bar = (a: [number, number, number], b: [number, number, number], r: number, h: number) => {
+      if (steel) return rod(a, b, r, fm)
+      const m = panel(24, h, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), fm, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], { edge: 2, grain: 'z' })
+      m.lookAt(b[0], b[1], b[2])
+      return m
     }
-    for (const y of [deck + q.guard * 0.45, top - bar]) {
-      for (const sx of [-1, 1]) {
-        const open = (sx > 0 && q.ladderSide === 'right') || (sx < 0 && q.ladderSide === 'left')
-        const x = sx * (W / 2 - post / 2)
-        if (!open) g.add(panelOn(bar * 0.6, bar, L - post * 2, fm, x, y, 0, { edge: e, grain: 'z' }))
-        else {
-          const a = -L / 2 + post
-          const b = L / 2 - post
-          if (gap.from - a > 20) g.add(panelOn(bar * 0.6, bar, gap.from - a, fm, x, y, (a + gap.from) / 2, { edge: e, grain: 'z' }))
-          if (b - gap.to > 20) g.add(panelOn(bar * 0.6, bar, b - gap.to, fm, x, y, (gap.to + b) / 2, { edge: e, grain: 'z' }))
-        }
-      }
+    // Posts with a foot and a cap.
+    for (const sx of [-1, 1])
       for (const sz of [-1, 1]) {
-        const z = sz * (L / 2 - post / 2)
-        if (sz > 0 && q.ladderSide === 'end') {
-          const a = -W / 2 + post
-          if (gap.from - a > 20) g.add(panelOn(gap.from - a, bar, bar * 0.6, fm, (a + gap.from) / 2, y, z, { edge: e, grain: 'x' }))
-        } else g.add(panelOn(W - post * 2, bar, bar * 0.6, fm, 0, y, z, { edge: e, grain: 'x' }))
+        if (steel) {
+          g.add(cyl(19, 19, top - 14, fm, [sx * px, 8 + (top - 14) / 2, sz * pz], { segments: 20 }))
+          g.add(cyl(21, 22, 26, cap, [sx * px, 13, sz * pz], { segments: 20 }), cyl(14, 20, 8, cap, [sx * px, top - 4, sz * pz], { segments: 20 }))
+        } else g.add(panelOn(post, top - 6, post, fm, sx * px, 6, sz * pz, { edge: 4, grain: 'y' }), panelOn(post - 6, 6, post - 6, cap, sx * px, 0, sz * pz))
+      }
+    // Deck frame: deep rails bolted to the posts, and slats across them.
+    const railH = steel ? 60 : 95
+    const railT = steel ? 24 : 30
+    for (const sx of [-1, 1]) g.add(panelOn(railT, railH, L - post - 8, fm, sx * px, deck - railH, 0, { edge: steel ? 4 : 2, grain: 'z' }))
+    for (const sz of [-1, 1]) g.add(panelOn(W - post - 8, railH, railT, fm, 0, deck - railH, sz * pz, { edge: steel ? 4 : 2, grain: 'x' }))
+    const slats: THREE.Mesh[] = []
+    const n = Math.round((L - post * 2) / (steel ? 125 : 165))
+    const sm = steel ? fm : mat('wood', '#d9c3a0')
+    for (let i = 0; i <= n; i++) slats.push(boxOn(W - post, 14, steel ? 38 : 75, sm, 0, deck - 14, (L - post * 2 - 80) * (i / n - 0.5), { grain: 'x' }))
+    slats.push(boxOn(40, 26, L - post, sm, 0, deck - 40, 0, { grain: 'z' }))
+    g.add(merged(slats, sm))
+    // Braces under the deck (see loftBraces), and short struts in the open front corners.
+    const br = loftBraces(q)
+    for (const y of br.levels) {
+      for (const s of [-1, 1]) g.add(bar([-px, y, s * pz], [px, y, s * pz], br.r, br.h))
+      g.add(bar([br.back * px, y, -pz], [br.back * px, y, pz], br.r, br.h))
+    }
+    const strut = Math.min(230, deck * 0.18)
+    for (const sz of [-1, 1]) {
+      const x = -br.back * px
+      g.add(bar([x, deck - railH - strut, sz * (pz - 8)], [x, deck - railH + 14, sz * (pz - 8 - strut)], 9, 44))
+      for (const s of [-1, 1]) g.add(bar([s * (px - 8), deck - railH - strut, sz * pz], [s * (px - 8 - strut), deck - railH + 14, sz * pz], 9, 44))
+    }
+    // Guard rails: a top bar, a middle bar and uprights on every side, open over the ladder.
+    const lo = along === 'z' ? ladder.minZ : ladder.minX
+    const hi = along === 'z' ? ladder.maxZ : ladder.maxX
+    const guard = (from: number, to: number, at: (t: number, y: number) => [number, number, number], ends: [boolean, boolean]) => {
+      if (to - from < 60) return
+      const r = steel ? 12 : 0
+      const y1 = top - (steel ? 16 : 34)
+      for (const y of [deck + (y1 - deck) * 0.5, y1]) g.add(bar(at(from, y), at(to, y), y === y1 ? r : 9, y === y1 ? 56 : 44))
+      const k = Math.max(1, Math.round((to - from) / 420))
+      for (let i = 0; i <= k; i++) {
+        if ((i === 0 && !ends[0]) || (i === k && !ends[1])) continue
+        const t = from + ((to - from) * i) / k
+        const [a, b] = [at(t, deck - 20), at(t, y1 + (steel ? 0 : 20))]
+        g.add(steel ? rod(a, b, 8, fm) : panelOn(along === 'x' && at(0, 0)[2] !== at(1, 0)[2] ? 20 : 30, b[1] - a[1], 30, fm, a[0], a[1], a[2], { edge: 2, grain: 'y' }))
       }
     }
-    // Head end: a cross brace (steel) or a panel (wood) below the deck keeps the frame square.
-    const hz = -L / 2 + post / 2
-    if (steel) {
-      const len = Math.hypot(W - post * 2, deck - railH - 150)
-      const ang = Math.atan2(W - post * 2, deck - railH - 150)
-      for (const s of [-1, 1]) {
-        const b = panelOn(16, len, 8, fm, 0, -len / 2, 0, { edge: 1 })
-        const pv = group(b)
-        pv.position.set(0, 150 + (deck - railH - 150) / 2, hz)
-        pv.rotation.z = s * ang
-        g.add(pv)
-      }
-    } else g.add(panelOn(W - post * 2, 300, 18, fm, 0, deck - railH - 300, hz, { edge: 1.5, grain: 'x' }))
-    // Ladder: two stiles and rungs every ~280 mm, leaning out by `slant` at the floor.
-    const rails: THREE.Mesh[] = []
-    const lm = fm
-    const cx = along === 'z' ? (q.ladderSide === 'right' ? W / 2 + 25 : -W / 2 - 25) : (ladder.minX + ladder.maxX) / 2
-    const cz = along === 'z' ? (ladder.minZ + ladder.maxZ) / 2 : L / 2 + 25
-    const outward = along === 'z' ? [q.ladderSide === 'right' ? 1 : -1, 0] : [0, 1]
-    const lean = Math.atan2(slant, top)
-    const stileLen = Math.hypot(slant, top)
-    const ladderG = group()
-    ladderG.position.set(cx + outward[0] * slant, 0, cz + outward[1] * slant)
     for (const s of [-1, 1]) {
-      const off = (s * (lw - bar)) / 2
-      rails.push(panelOn(along === 'z' ? bar * 0.8 : bar, stileLen, along === 'z' ? bar : bar * 0.8, lm, along === 'x' ? off : 0, 0, along === 'z' ? off : 0, { edge: e, grain: 'y' }))
+      const long = (t: number, y: number): [number, number, number] => [s * px, y, t]
+      if ((s > 0 && q.ladderSide === 'right') || (s < 0 && q.ladderSide === 'left')) {
+        guard(-pz, lo, long, [false, true])
+        guard(hi, pz, long, [true, false])
+      } else guard(-pz, pz, long, [false, false])
+      const across = (t: number, y: number): [number, number, number] => [t, y, s * pz]
+      if (s > 0 && q.ladderSide === 'end') guard(-px, lo, across, [false, true])
+      else guard(-px, px, across, [false, false])
     }
-    for (let y = 280; y < stileLen - 120; y += 280) rails.push(panelOn(along === 'x' ? lw - bar : steel ? 22 : 30, steel ? 22 : 30, along === 'z' ? lw - bar : steel ? 22 : 30, lm, 0, y, 0, { edge: e }))
-    for (const m of rails) ladderG.add(m)
-    // Lean the ladder back toward the frame so its top meets the deck.
-    if (along === 'z') ladderG.rotation.z = (q.ladderSide === 'right' ? 1 : -1) * lean
-    else ladderG.rotation.x = -lean
-    g.add(ladderG)
-    // Rubber feet under the posts.
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(panelOn(post + 4, 8, post + 4, mat('rubber', '#2a2a2a'), sx * (W / 2 - post / 2), 0, sz * (L / 2 - post / 2), { edge: 1 }))
+    // Ladder: two stiles hooked onto the deck rail, and flat treads every ~260 mm; it leans out by `slant`.
+    const side = q.ladderSide === 'left' ? -1 : 1
+    const mid = (lo + hi) / 2
+    /** Point on the ladder: `t` across it, `y` up, `o` further out from the bed. */
+    const on = (t: number, y: number, o = 0): [number, number, number] => {
+      const out = 25 + slant * (1 - y / top) + o
+      return along === 'z' ? [side * (W / 2 + out), y, mid + t] : [mid + t, y, L / 2 + out]
+    }
+    for (const s of [-1, 1]) {
+      const t = (s * (lw - 30)) / 2
+      g.add(bar(on(t, 6), on(t, top), 14, 60))
+      const foot = on(t, 0)
+      g.add(cyl(16, 18, 20, cap, [foot[0], 10, foot[2]], { segments: 14 }))
+      const hook = on(t, deck - railH / 2)
+      const inner: [number, number, number] = along === 'z' ? [side * px, hook[1], hook[2]] : [hook[0], hook[1], pz]
+      g.add(rod(hook, inner, 7, steel ? fm : mat('metal', '#8e9196')))
+    }
+    for (let y = 260; y < deck - 60; y += 260) {
+      const c = on(0, y)
+      g.add(panel(along === 'x' ? lw - 34 : steel ? 34 : 70, steel ? 20 : 24, along === 'z' ? lw - 34 : steel ? 34 : 70, fm, c, { edge: 4, grain: along === 'x' ? 'x' : 'z' }))
+    }
     bedding(g, { mw: MATTRESS_W[q.size], length: q.length, deck, mattress: q.mattress, sheetColor: q.sheetColor, beddingColor: q.beddingColor, duvet: q.duvet })
     return g
   },

@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { mat, SWATCHES } from '../../three/materials'
-import { cyl, deg, extrude, group, panelOn, rbox, tube } from '../kit'
+import { cyl, deg, extrude, group, panelOn, tube, bentPanel, panel, endsFine } from '../kit'
 import { p } from '../params'
-import { caster } from '../parts'
+import { caster, rod } from '../parts'
 import { pillow, roundCushion, upholstered } from '../soft'
 import { defineAsset } from '../types'
 
@@ -270,55 +270,128 @@ export const diningChair = defineAsset({
   type: 'diningChair',
   label: 'チェア',
   category: 'table',
-  description: 'ダイニングチェアやスツール。座る人が正面(+Z)を向く',
+  description: 'ダイニングチェア。木製・カフェ風（金属の脚）・シェル（背と座が一体の樹脂）。座る人が正面(+Z)を向く。背もたれのない物は「スツール」',
   placement: 'floor',
   // Nothing is meant to stand on it.
   surfaces: () => [],
   params: {
-    style: p.select('スタイル', { wood: '木製', cafe: 'カフェ（金属）', stool: 'スツール' }, 'wood'),
+    style: p.select('スタイル', { wood: '木製', cafe: 'カフェ（金属の脚）', shell: 'シェル（樹脂の一体型）' }, 'wood'),
     seatHeight: p.mm('座面の高さ', 380, 750, 440, { hint: 'カウンタースツールなら650前後' }),
     frameColor: p.color('フレーム', '#b8875a', { swatches: [...SWATCHES.wood, ...SWATCHES.metal] }),
     seatColor: p.color('座面', '#d9d2c5', { swatches: SWATCHES.fabric }),
   },
+  presets: [
+    { name: 'カフェチェア', params: { style: 'cafe', frameColor: '#2b2b2b', seatColor: '#b8875a' } },
+    { name: 'シェルチェア', params: { style: 'shell', frameColor: '#d2ad7c', seatColor: '#f4f1ec' } },
+    { name: 'カウンターチェア', params: { style: 'cafe', seatHeight: 650, frameColor: '#2b2b2b', seatColor: '#8f5f3d' } },
+  ],
   build({ style, seatHeight: sh, frameColor, seatColor }) {
     const g = group()
-    if (style === 'stool') {
-      const w = mat('wood', frameColor)
-      g.add(cyl(170, 170, 35, mat('wood', frameColor), [0, sh - 18, 0], { segments: 40 }))
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + Math.PI / 4
-        g.add(cyl(14, 16, sh - 30, w, [Math.cos(a) * 120, (sh - 30) / 2, Math.sin(a) * 120], { rot: [Math.sin(a) * deg(-6), 0, Math.cos(a) * deg(6)] }))
+    if (style === 'shell') {
+      // One moulded shell: a dished seat that sweeps up into the back, its sides curling in.
+      const line = new THREE.CatmullRomCurve3(
+        ([[222, -14], [180, -2], [40, -12], [-90, -20], [-172, 12], [-206, 120], [-222, 250], [-236, 372]] as const).map(([z, y]) => new THREE.Vector3(0, sh + y, z)),
+      )
+      const plastic = mat('plastic', seatColor, { roughness: 0.42 })
+      g.add(
+        bentPanel(
+          (u, w) => {
+            const v = endsFine(w)
+            const c = line.getPoint(v)
+            const s = u * 2 - 1
+            const back = Math.min(1, Math.max(0, (v - 0.42) / 0.25))
+            // Rounded corners at the front edge and the top.
+            const round = Math.pow(1 - Math.pow(Math.abs(v * 2 - 1), 12), 0.5)
+            const half = (226 - 26 * back) * (0.72 + 0.28 * round)
+            const curl = Math.pow(Math.abs(s), 2.6)
+            return [s * half, c.y + curl * (34 * (1 - back) + 4), c.z + curl * 62 * back]
+          },
+          14,
+          26,
+          7,
+          plastic,
+        ),
+      )
+      // Splayed dowel legs on a steel cradle, tied by crossing rods.
+      const wood = SWATCHES.wood.includes(frameColor) ? mat('wood', frameColor) : mat('metal', frameColor, { roughness: 0.4 })
+      const steel = mat('powder', '#2b2b2e')
+      const y1 = sh - 34
+      const foot = (sx: number, sz: number, y: number): [number, number, number] => {
+        const k = 1 - y / y1
+        return [sx * (138 + 70 * k), y, sz * (128 + 78 * k) - 6]
       }
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(135, 8, 8, 40), w)
-      ring.rotation.x = Math.PI / 2
-      ring.position.y = sh * 0.33
-      ring.castShadow = true
-      g.add(ring)
+      for (const sx of [-1, 1])
+        for (const sz of [-1, 1]) {
+          g.add(tube([foot(sx, sz, 0), foot(sx, sz, y1)], 13, wood, { segments: 2 }))
+          g.add(rod(foot(sx, sz, y1 * 0.72), foot(-sx, sz, y1 - 4), 4, steel))
+          g.add(cyl(18, 18, 12, steel, [...foot(sx, sz, y1 + 2)], { segments: 14 }))
+        }
+      for (const s of [-1, 1]) g.add(rod(foot(s, -1, y1 * 0.72), foot(s, 1, y1 - 4), 4, steel), rod(foot(s, 1, y1 * 0.72), foot(s, -1, y1 - 4), 4, steel), rod(foot(s, -1, y1), foot(s, 1, y1), 7, steel), rod(foot(-1, s, y1), foot(1, s, y1), 7, steel))
+      g.add(cyl(34, 34, 12, steel, [0, sh - 29, -20], { segments: 18 }), rod(foot(-1, -1, y1), foot(1, 1, y1), 6, steel), rod(foot(1, -1, y1), foot(-1, 1, y1), 6, steel))
       return g
     }
-    const isWood = style === 'wood'
-    const fm = isWood ? mat('wood', frameColor) : mat('metal', frameColor, { roughness: 0.4 })
+    if (style === 'cafe') {
+      // Bent steel tube: each back post is one tube from the floor to the top of the back.
+      const fm = mat('metal', frameColor === '#b8875a' ? '#2b2b2b' : frameColor, { roughness: 0.4 })
+      const wood = mat('wood', seatColor === '#d9d2c5' ? '#b8875a' : seatColor)
+      const r = 10
+      g.add(
+        bentPanel(
+          (u, v) => {
+            const [s, t] = [u * 2 - 1, v * 2 - 1]
+            const corner = 1 - 0.1 * Math.pow(Math.abs(s), 6) * Math.pow(Math.abs(t), 6)
+            return [s * 205 * corner, sh - 7 - 9 * (1 - s * s) * (1 - t * t) - (v < 0.12 ? 60 * (0.12 - v) : 0), 205 - 400 * v * corner - (1 - corner) * 200]
+          },
+          12,
+          12,
+          13,
+          wood,
+        ),
+      )
+      for (const s of [-1, 1]) {
+        g.add(tube([[s * 200, 0, -218], [s * 190, sh * 0.5, -188], [s * 186, sh, -192], [s * 184, sh + 170, -206], [s * 180, sh + 385, -240]], r, fm, { segments: 26, tension: 0.4 }))
+        g.add(tube([[s * 200, 0, 212], [s * 186, sh - 40, 178], [s * 184, sh - 24, 160], [s * 184, sh - 24, -190]], r, fm, { segments: 26, tension: 0.15 }))
+        g.add(rod([s * 195, sh * 0.32, 202], [s * 194, sh * 0.32, -199], 7, fm))
+        for (const z of [-218, 212]) g.add(cyl(12, 12, 14, mat('rubber', '#2a2a2a'), [s * 200, 7, z], { segments: 12 }))
+      }
+      for (const z of [165, -150]) g.add(rod([-184, sh - 24, z], [184, sh - 24, z], 8, fm))
+      g.add(rod([-194, sh * 0.32, 0], [194, sh * 0.32, 0], 7, fm))
+      // A back rest of bent plywood that wraps between the posts.
+      g.add(
+        bentPanel(
+          (u, v) => {
+            const s = u * 2 - 1
+            const bow = 26 * (1 - s * s)
+            const h = 150 * (1 - 0.2 * Math.pow(Math.abs(s), 5))
+            return [s * 196, sh + 305 + (v - 0.5) * h, -214 - (v - 0.5) * 18 - bow]
+          },
+          16,
+          5,
+          12,
+          wood,
+        ),
+      )
+      return g
+    }
+    const fm = mat('wood', frameColor)
     const W = 420
     const D = 440
-    const legT = isWood ? 34 : 18
-    const seat = isWood ? upholstered(W, 46, D, mat('fabric', seatColor), [0, sh - 21, 0], { radius: 14, crown: 8, bulge: 2, slack: 1, piping: 'y' }) : rbox(W, 25, D, 10, mat('wood', seatColor === '#d9d2c5' ? '#b8875a' : seatColor), [0, sh - 12, 0])
-    g.add(seat)
-    for (const sx of [-1, 1])
-      for (const sz of [-1, 1]) {
-        const h = sz < 0 ? sh + 400 : sh - 30
-        g.add(panelOn(legT, h, legT, fm, sx * (W / 2 - legT / 2 - 5), 0, sz * (D / 2 - legT / 2 - 5)))
-      }
-    if (isWood) {
-      g.add(panelOn(W - 20, 90, 22, fm, 0, sh + 280, -D / 2 + 22))
-      g.add(panelOn(W - 20, 40, 22, fm, 0, sh + 120, -D / 2 + 22))
-      for (const sz of [-1, 1]) g.add(panelOn(W - 60, 30, 20, fm, 0, sh * 0.35, sz * (D / 2 - 22)))
-      // Rails under the seat tie the legs together.
-      for (const sz of [-1, 1]) g.add(panelOn(W - 60, 55, 18, fm, 0, sh - 98, sz * (D / 2 - 24)))
-      for (const sx of [-1, 1]) g.add(panelOn(18, 55, D - 60, fm, sx * (W / 2 - 24), sh - 98, 0))
-    } else {
-      g.add(rbox(W - 4, 140, 18, 8, mat('wood', seatColor === '#d9d2c5' ? '#b8875a' : seatColor), [0, sh + 300, -D / 2 + 10]))
-      for (const sx of [-1, 1]) g.add(panelOn(12, 12, D - 40, fm, sx * (W / 2 - 14), sh * 0.3, 0))
+    const x = W / 2 - 22
+    g.add(upholstered(W - 6, 46, D - 4, mat('fabric', seatColor), [0, sh - 21, 2], { radius: 14, crown: 8, bulge: 2, slack: 1, piping: 'y' }))
+    // Tapered front legs; the back posts lean back above the seat.
+    const lean = -34
+    for (const s of [-1, 1]) {
+      g.add(panelOn(34, sh - 38, 34, fm, s * x, 0, D / 2 - 22, { edge: 3, grain: 'y' }), panelOn(34, sh + 10, 34, fm, s * x, 0, -D / 2 + 22, { edge: 3, grain: 'y' }))
+      const post = panel(32, 402, 30, fm, [s * x, sh + 198, -D / 2 + 22 + lean / 2], { edge: 4, grain: 'y' })
+      post.rotation.x = Math.atan2(lean, 400)
+      g.add(post)
+      g.add(panelOn(18, 60, D - 60, fm, s * x, sh - 104, 0, { edge: 2, grain: 'z' }), panelOn(18, 30, D - 60, fm, s * x, sh * 0.3, 0, { edge: 2, grain: 'z' }))
     }
+    for (const s of [-1, 1]) g.add(panelOn(W - 60, 60, 18, fm, 0, sh - 104, s * (D / 2 - 22), { edge: 2, grain: 'x' }))
+    g.add(panelOn(W - 60, 30, 18, fm, 0, sh * 0.3, 0, { edge: 2, grain: 'x' }))
+    // Back slats, bowed to fit a back.
+    for (const [y, h] of [[330, 78], [215, 44], [125, 44]])
+      g.add(bentPanel((u, v) => [(u - 0.5) * (W - 50), sh + y + (v - 0.5) * h, -D / 2 + 22 + (lean * (y + (v - 0.5) * h)) / 400 - 20 * (1 - (u * 2 - 1) ** 2)], 14, 2, 16, fm))
     return g
   },
 })
@@ -326,7 +399,7 @@ export const diningChair = defineAsset({
 export const stool = defineAsset({
   type: 'stool',
   label: 'スツール',
-  category: 'sofa',
+  category: 'table',
   description: 'スツール・オットマン・カウンタースツール。高さで使い分ける（座面 400 前後がふつう、650〜750 がカウンター用）。上に物を置いてサイドテーブル代わりにもできる',
   placement: 'floor',
   params: {

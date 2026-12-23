@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import { mat, printedMat } from '../../three/materials'
 import { drawnTexture, rng } from '../../three/textures'
-import { box, boxOn, cyl, deg, group, lathe, merged, panelOn, sphere, tube } from '../kit'
+import { box, boxOn, cyl, deg, group, lathe, merged, panelOn, sphere, tube, roundedRect, extrude } from '../kit'
 import { hollowBox, hollowCylinder } from '../parts'
 import { p } from '../params'
-import { upholstered } from '../soft'
+import { upholstered, crumpled } from '../soft'
 import { defineAsset } from '../types'
 
 /** Boxes, organisers and other small things. */
@@ -572,12 +572,44 @@ export const basket = defineAsset({
       }
     } else {
       const edge = material === 'fabric' ? 10 : material === 'rattan' ? 6 : 3
-      g.add(hollowBox(W, H, D, t, m, { open: 'top', edge }))
+      if (material === 'plastic') {
+        // Moulded walls under a rolled rim, with real hand holes; a laundry basket is also slotted for air.
+        const wall = (len: number, hand: boolean) => {
+          const s = roundedRect(len, H - 6, 5)
+          const cut = (x: number, y: number, w: number, h: number) => s.holes.push(new THREE.Path(roundedRect(w, h, Math.min(w, h) / 2).getPoints(2).map((q) => new THREE.Vector2(q.x + x, q.y + y))))
+          const hw = Math.min(110, len * 0.4)
+          if (hand) cut(0, H / 2 - 62, hw, 30)
+          if (contents === 'laundry') {
+            const n = Math.max(3, Math.round((len - 50) / 42))
+            const rows = Math.max(1, Math.round((H - 130) / 130))
+            const rh = (H - 130) / rows
+            for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) cut(-(len - 60) / 2 + ((len - 60) * k) / (n - 1), -H / 2 + 38 + rh * (r + 0.5), 13, rh - 16)
+          }
+          return extrude(s, t, m, [0, 0, 0], { bevel: 1 })
+        }
+        g.add(panelOn(W - 4, t, D - 4, m, 0, 0, 0, { edge: 1.5 }))
+        for (const s of [-1, 1]) {
+          const long = wall(W, false)
+          long.position.set(0, H / 2, s * (D / 2 - t / 2))
+          const end = wall(D - t * 2, handles)
+          end.rotation.y = Math.PI / 2
+          end.position.set(s * (W / 2 - t / 2), H / 2, 0)
+          g.add(long, end)
+          g.add(panelOn(W + 12, 14, 12, m, 0, H - 14, s * (D / 2), { edge: 5 }), panelOn(12, 14, D + 12, m, s * (W / 2), H - 14, 0, { edge: 5 }))
+        }
+      } else g.add(hollowBox(W, H, D, t, m, { open: 'top', edge }))
       if (material === 'rattan') for (const s of [-1, 1]) g.add(panelOn(W + 6, 16, 16, m, 0, H - 14, (s * D) / 2, { edge: 6 }), panelOn(16, 16, D + 6, m, (s * W) / 2, H - 14, 0, { edge: 6 }))
     }
     if (handles && material !== 'wire') {
       for (const s of [-1, 1]) {
-        if (material === 'fabric' || material === 'plastic') {
+        if (material === 'plastic' && !round) continue
+        if (material === 'fabric') {
+          // Webbing loops sewn onto the ends.
+          const x = s * (W / 2) * (round ? 0.99 : 1)
+          const strap = mat('fabric', '#8a7a66')
+          g.add(tube([[x, H - 70, -48], [x + s * 5, H - 40, -46], [x + s * 24, H - 6, -34], [x + s * 30, H + 4, 0], [x + s * 24, H - 6, 34], [x + s * 5, H - 40, 46], [x, H - 70, 48]], 6, strap, { segments: 36, tension: 0.5 }))
+          for (const z of [-48, 48]) g.add(panelOn(6, 40, 26, strap, x, H - 96, z, { edge: 2 }))
+        } else if (material === 'plastic') {
           // Hand holes: a dark slot near the top of each end.
           const slot = panelOn(t + 2, 30, Math.min(110, D * 0.4), mat('matte', '#2a2420'), s * (W / 2 - t / 2) * (round ? 0.98 : 1), H - 70, 0, { edge: 2 })
           g.add(slot)
@@ -617,15 +649,16 @@ export const basket = defineAsset({
         g.add(u)
       }
     } else if (contents === 'laundry') {
-      // Crumpled clothes: soft slabs tumbled on each other, the top ones spilling over the rim a little.
-      const n = Math.round(4 + fill * 10)
+      // Dropped clothes, heaped to the fill line and a little higher in the middle.
+      const span = Math.min(inner.w, inner.d)
+      const n = Math.round(4 + fill * 4)
       for (let i = 0; i < n; i++) {
-        const y = t + ((top - t) * (i + 0.5)) / n
-        // Kept within the walls whatever way they turn: no wider than the inside's short side.
-        const span = Math.min(inner.w, inner.d) * (0.55 + rr() * 0.3)
-        const c = upholstered(span, 40 + rr() * 30, span * (0.7 + rr() * 0.3), mat('fabric', CLOTH[Math.floor(rr() * CLOTH.length)]), [0, 0, 0], { radius: 18, crown: 8, bulge: 8, slack: 8 })
-        c.position.set((rr() - 0.5) * (inner.w - span) * 0.8, y, (rr() - 0.5) * (inner.d - span) * 0.8)
-        c.rotation.set((rr() - 0.5) * 0.3, rr() * Math.PI, (rr() - 0.5) * 0.3)
+        const d = span * (0.66 + rr() * 0.2)
+        const a = i * 2.4 + rr()
+        const off = i === n - 1 ? 0 : 0.5
+        const c = crumpled(d, 110, mat('fabric', CLOTH[(i * 3 + Math.floor(rr() * 2)) % CLOTH.length], { side: THREE.DoubleSide }), i * 1.9 + rr())
+        c.position.set(Math.cos(a) * (inner.w - d) * off, Math.max(t + 50, t + ((top - t) * (i + 1)) / n - 30), Math.sin(a) * (inner.d - d) * off)
+        c.rotation.y = rr() * Math.PI
         g.add(c)
       }
     } else if (contents === 'towels') {

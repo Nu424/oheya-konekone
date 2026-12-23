@@ -1,26 +1,80 @@
 import * as THREE from 'three'
-import { mat, SWATCHES } from '../../three/materials'
-import { cyl, deg, extrude, group, panelOn, roundedRect } from '../kit'
+import { mat, patternedCloth, SWATCHES } from '../../three/materials'
+import { cyl, extrude, group, panelOn, roundedRect, panel, tube } from '../kit'
 import { p } from '../params'
 import { tableQuilt } from '../soft'
 import { defineAsset } from '../types'
 
-/**
- * A kotatsu futon draped over a table whose board sits at `under` (mm): it drapes from just under the
- * board and flares out onto the floor. Any table with the `kotatsu` option gets one (docs: tables).
- */
-function kotatsuFuton(W: number, D: number, under: number, color: string, round: boolean) {
-  return tableQuilt(W + 60, D + 60, under - 2, 385, round, mat('fabric', color, { side: THREE.DoubleSide }))
+const QUILTS = { plain: '無地', check: 'チェック', stripe: 'ストライプ', nordic: '北欧風', dots: '水玉' } as const
+
+/** The quilt's cover: `color` with a pattern in a lighter or darker shade of itself. */
+function quiltCloth(pattern: string, color: string) {
+  if (pattern === 'plain' || !(pattern in QUILTS)) return mat('fabric', color, { side: THREE.DoubleSide })
+  const c = new THREE.Color(color)
+  const light = c.getHSL({ h: 0, s: 0, l: 0 }).l > 0.6
+  const ink = '#' + c.clone().lerp(new THREE.Color(light ? '#3a3026' : '#fff8ea'), light ? 0.38 : 0.62).getHexString()
+  return patternedCloth(`quilt-${pattern}`, color, 0.35, (ctx, w) => {
+    ctx.fillStyle = ctx.strokeStyle = ink
+    if (pattern === 'check') {
+      ctx.globalAlpha = 0.45
+      for (const v of [0, w / 2]) {
+        ctx.fillRect(v, 0, w * 0.26, w)
+        ctx.fillRect(0, v, w, w * 0.26)
+      }
+      ctx.globalAlpha = 0.8
+      ctx.fillRect(w * 0.37, 0, 7, w)
+      ctx.fillRect(0, w * 0.37, w, 7)
+    } else if (pattern === 'stripe') {
+      for (const [y, h, a] of [[0.05, 0.12, 0.6], [0.22, 0.02, 0.9], [0.5, 0.06, 0.6], [0.6, 0.02, 0.9], [0.8, 0.03, 0.6]]) {
+        ctx.globalAlpha = a
+        ctx.fillRect(0, y * w, w, h * w)
+      }
+    } else if (pattern === 'dots') {
+      for (const [x, y] of [[0.25, 0.25], [0.75, 0.75]]) {
+        ctx.beginPath()
+        ctx.arc(x * w, y * w, w * 0.07, 0, 7)
+        ctx.fill()
+      }
+    } else {
+      // Knitwear bands: diamonds between zigzags.
+      ctx.lineWidth = 12
+      for (const y of [0.08, 0.92]) {
+        ctx.beginPath()
+        for (let i = 0; i <= 16; i++) ctx.lineTo((i / 16) * w, y * w + (i % 2 ? 18 : -18))
+        ctx.stroke()
+      }
+      for (let i = 0; i < 4; i++) {
+        const x = ((i + 0.5) / 4) * w
+        const r = w * 0.1
+        ctx.beginPath()
+        ctx.moveTo(x, w * 0.5 - r * 1.6)
+        ctx.lineTo(x + r, w * 0.5)
+        ctx.lineTo(x, w * 0.5 + r * 1.6)
+        ctx.lineTo(x - r, w * 0.5)
+        ctx.closePath()
+        if (i % 2) ctx.fill()
+        else ctx.stroke()
+      }
+    }
+  })
 }
 
 /** The kotatsu option shared by the low table, the dining table and the desk. */
 export const kotatsuParams = {
   kotatsu: p.bool('こたつにする', false, { group: 'こたつ', hint: 'こたつ布団をかける（ヒーターは天板の下）' }),
   futonColor: p.color('こたつ布団', '#9a7b6a', { swatches: SWATCHES.fabric, group: 'こたつ' }),
+  futonPattern: p.select('布団の柄', QUILTS, 'plain', { group: 'こたつ' }),
 }
 
-export function withKotatsu(g: THREE.Group, o: { kotatsu: boolean; futonColor: string; W: number; D: number; under: number; round?: boolean }) {
-  if (o.kotatsu) g.add(kotatsuFuton(o.W, o.D, o.under, o.futonColor, !!o.round))
+/**
+ * A kotatsu quilt over a table whose board sits at `under` (mm), and the heater below it. High tables get a
+ * quilt that falls straighter: it would otherwise need as much floor again as the table.
+ */
+export function withKotatsu(g: THREE.Group, o: { kotatsu: boolean; futonColor: string; futonPattern: string; W: number; D: number; under: number; round?: boolean }) {
+  if (!o.kotatsu) return g
+  const c = new THREE.Color(o.futonColor)
+  const lining = mat('fabric', '#' + c.lerp(new THREE.Color('#f4eee2'), 0.6).getHexString(), { side: THREE.DoubleSide })
+  g.add(tableQuilt(o.W, o.D, o.under - 1, o.under > 480 ? 310 : 400, !!o.round, quiltCloth(o.futonPattern, o.futonColor), lining))
   return g
 }
 
@@ -60,7 +114,7 @@ export const lowTable = defineAsset({
     { name: '北欧風', params: { shape: 'oval', width: 1000, depth: 550, topColor: '#e4cfa8', legColor: '#e4cfa8' } },
     { name: 'インダストリアル', params: { legs: 'hairpin', topColor: '#6b4a34', legColor: '#2b2b2b' } },
   ],
-  build({ shape, width, depth, height, legs, shelf, topColor, legColor, kotatsu, futonColor }) {
+  build({ shape, width, depth, height, legs, shelf, topColor, legColor, kotatsu, futonColor, futonPattern }) {
     const W = width
     const D = shape === 'round' ? width : depth
     const t = 25
@@ -79,9 +133,23 @@ export const lowTable = defineAsset({
     if (legs === 'box') {
       for (const s of [-1, 1]) g.add(panelOn(22, lh, D * 0.8, lm, s * (W / 2 - 80), 0, 0, { grain: 'y' }))
     } else {
+      // Rails under the top join the legs, except where thin steel legs are screwed on by their own plates.
+      if (legs !== 'hairpin') {
+        const k = legs === 'folding' ? 0.9 : 1
+        const m = legs === 'folding' ? 24 : 34
+        pos.forEach(([x, z], i) => {
+          const [nx, nz] = shape === 'rect' ? pos[[1, 3, 0, 2][i]] : pos[(i + 1) % 4]
+          const len = Math.hypot(nx - x, nz - z) * k
+          const rail = panel(len, m, 16, lm, [((x + nx) / 2) * k, lh - m / 2, ((z + nz) / 2) * k], { edge: 1.5, grain: 'x' })
+          rail.rotation.y = -Math.atan2(nz - z, nx - x)
+          g.add(rail)
+        })
+      }
       for (const [x, z] of pos) {
         if (legs === 'hairpin') {
-          for (const dz of [-25, 25]) g.add(cyl(6, 6, lh, lm, [x, lh / 2, z + dz], { rot: [0, 0, Math.sign(x) * deg(4)] }))
+          const sx = Math.sign(x)
+          g.add(tube([[x - sx * 10, lh, z - 45], [x + sx * 14, 12, z - 9], [x + sx * 16, 6, z], [x + sx * 14, 12, z + 9], [x - sx * 10, lh, z + 45]], 6, lm, { segments: 40, tension: 0.12 }))
+          g.add(panelOn(36, 4, 120, lm, x - sx * 10, lh - 4, z, { edge: 1 }))
         } else if (legs === 'folding') {
           g.add(panelOn(40, lh, 40, lm, x * 0.9, 0, z * 0.9))
         } else {
@@ -90,7 +158,7 @@ export const lowTable = defineAsset({
       }
     }
     if (shelf) g.add(tableTop(shape, W * 0.86, D * 0.8, 15, lh * 0.25, top))
-    return withKotatsu(g, { kotatsu, futonColor, W, D, under: lh, round: shape !== 'rect' })
+    return withKotatsu(g, { kotatsu, futonColor, futonPattern, W, D, under: lh, round: shape !== 'rect' })
   },
 })
 
@@ -116,7 +184,7 @@ export const diningTable = defineAsset({
     { name: 'カフェテーブル', params: { shape: 'round', width: 650, legs: 'center', topColor: '#f1ece4', legColor: '#2b2b2b' } },
     { name: '2人用', params: { width: 800, depth: 650 } },
   ],
-  build({ shape, width, depth, height, legs, topColor, legColor, kotatsu, futonColor }) {
+  build({ shape, width, depth, height, legs, topColor, legColor, kotatsu, futonColor, futonPattern }) {
     const W = width
     const D = shape === 'round' ? width : depth
     const t = 30
@@ -138,7 +206,8 @@ export const diningTable = defineAsset({
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(panelOn(45, lh, 45, lm, sx * (W / 2 - 55), 0, sz * (D / 2 - 55), { grain: 'y' }))
       g.add(panelOn(W - 150, 70, 20, lm, 0, lh - 70, D / 2 - 55))
       g.add(panelOn(W - 150, 70, 20, lm, 0, lh - 70, -D / 2 + 55))
+      for (const s of [-1, 1]) g.add(panelOn(20, 70, D - 150, lm, s * (W / 2 - 55), lh - 70, 0))
     }
-    return withKotatsu(g, { kotatsu, futonColor, W, D, under: lh, round: shape === 'round' })
+    return withKotatsu(g, { kotatsu, futonColor, futonPattern, W, D, under: lh, round: shape === 'round' })
   },
 })

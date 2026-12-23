@@ -126,7 +126,7 @@ JSONはアプリの「JSON」ダイアログに貼り付けるか、ファイル
 - height: number 300〜800mm (既定 620、300〜1200 まで指定可) — 高さ
 - color: "#rrggbb" (既定 #d8a48f) — 布の色
 
-### stool — スツール（くつろぎ / placement: floor）
+### stool — スツール（テーブル / placement: floor）
 スツール・オットマン・カウンタースツール。高さで使い分ける（座面 400 前後がふつう、650〜750 がカウンター用）。上に物を置いてサイドテーブル代わりにもできる
 - 載せられる面（既定の寸法のとき）: 座面 高さ 450（272×272）
 - kind: "wood"(木の脚) | "ottoman"(オットマン（布張り）) | "counter"(カウンタースツール（足置き付き）) (既定 "wood") — 種類
@@ -157,6 +157,7 @@ JSONはアプリの「JSON」ダイアログに貼り付けるか、ファイル
 - legColor: "#rrggbb" (既定 #d2ad7c) — 脚
 - kotatsu: boolean (既定 false) — こたつにする
 - futonColor: "#rrggbb" (既定 #9a7b6a) — こたつ布団
+- futonPattern: "plain"(無地) | "check"(チェック) | "stripe"(ストライプ) | "nordic"(北欧風) | "dots"(水玉) (既定 "plain") — 布団の柄
 - プリセット例: こたつ {"width":800,"depth":600,"height":380,"legs":"box","kotatsu":true,"topColor":"#8f5f3d","legColor":"#8f5f3d"} / 丸テーブル {"shape":"round","width":750,"legs":"folding","topColor":"#f1ece4","legColor":"#f1ece4"} / サイドテーブル {"shape":"round","width":400,"height":550,"legs":"wood","topColor":"#6b4a34","legColor":"#6b4a34"} / ナイトテーブル（四角） {"width":400,"depth":350,"height":500,"legs":"wood","shelf":true,"topColor":"#d2ad7c","legColor":"#d2ad7c"} / 北欧風 {"shape":"oval","width":1000,"depth":550,"topColor":"#e4cfa8","legColor":"#e4cfa8"} / インダストリアル {"legs":"hairpin","topColor":"#6b4a34","legColor":"#2b2b2b"}
 
 ### diningTable — ダイニングテーブル（テーブル / placement: floor）
@@ -171,15 +172,17 @@ JSONはアプリの「JSON」ダイアログに貼り付けるか、ファイル
 - legColor: "#rrggbb" (既定 #b8875a) — 脚
 - kotatsu: boolean (既定 false) — こたつにする
 - futonColor: "#rrggbb" (既定 #9a7b6a) — こたつ布団
+- futonPattern: "plain"(無地) | "check"(チェック) | "stripe"(ストライプ) | "nordic"(北欧風) | "dots"(水玉) (既定 "plain") — 布団の柄
 - プリセット例: ダイニングこたつ {"width":1050,"depth":750,"height":650,"kotatsu":true,"futonColor":"#6b6157"} / カフェテーブル {"shape":"round","width":650,"legs":"center","topColor":"#f1ece4","legColor":"#2b2b2b"} / 2人用 {"width":800,"depth":650}
 
 ### diningChair — チェア（テーブル / placement: floor）
-ダイニングチェアやスツール。座る人が正面(+Z)を向く
+ダイニングチェア。木製・カフェ風（金属の脚）・シェル（背と座が一体の樹脂）。座る人が正面(+Z)を向く。背もたれのない物は「スツール」
 - 上には何も載せられない
-- style: "wood"(木製) | "cafe"(カフェ（金属）) | "stool"(スツール) (既定 "wood") — スタイル
+- style: "wood"(木製) | "cafe"(カフェ（金属の脚）) | "shell"(シェル（樹脂の一体型）) (既定 "wood") — スタイル
 - seatHeight: number 380〜750mm (既定 440、380〜1125 まで指定可) — 座面の高さ
 - frameColor: "#rrggbb" (既定 #b8875a) — フレーム
 - seatColor: "#rrggbb" (既定 #d9d2c5) — 座面
+- プリセット例: カフェチェア {"style":"cafe","frameColor":"#2b2b2b","seatColor":"#b8875a"} / シェルチェア {"style":"shell","frameColor":"#d2ad7c","seatColor":"#f4f1ec"} / カウンターチェア {"style":"cafe","seatHeight":650,"frameColor":"#2b2b2b","seatColor":"#8f5f3d"}
 
 ### desk — デスク（デスク・PC / placement: floor）
 作業机。I字。天板サイズ・脚の形・色を変えられる
@@ -193,6 +196,7 @@ JSONはアプリの「JSON」ダイアログに貼り付けるか、ファイル
 - drawer: boolean (既定 false) — 引き出し
 - kotatsu: boolean (既定 false) — こたつにする
 - futonColor: "#rrggbb" (既定 #9a7b6a) — こたつ布団
+- futonPattern: "plain"(無地) | "check"(チェック) | "stripe"(ストライプ) | "nordic"(北欧風) | "dots"(水玉) (既定 "plain") — 布団の柄
 - プリセット例: コンパクト {"width":800,"depth":450} / 在宅ワーク {"width":1400,"depth":700,"topColor":"#d2ad7c"} / デスクこたつ {"width":900,"depth":500,"height":680,"legStyle":"round","topColor":"#b8875a","legColor":"#b8875a","kotatsu":true,"futonColor":"#8c8a86"} / スタンディング {"width":1200,"depth":650,"height":1050,"legStyle":"steel"}
 
 ### officeChair — オフィスチェア（デスク・PC / placement: floor）
@@ -213,8 +217,9 @@ PC モニター 1 台。横置き・縦置き、スタンドかモニターア�
 - orientation: "landscape"(横置き) | "portrait"(縦置き) (既定 "landscape") — 向き
 - stand: "stand"(標準スタンド) | "arm"(モニターアーム) (既定 "stand") — スタンド
 - screen: "off"(消灯) | "wallpaper"(壁紙) | "code"(コード) | "doc"(文書) | "sheet"(表計算) (既定 "wallpaper") — 画面
+- lightBar: boolean (既定 false) — モニターライト
 - color: "#rrggbb" (既定 #1d1d20) — 本体
-- プリセット例: 縦置き（コード用） {"orientation":"portrait","screen":"code"} / ウルトラワイド {"inches":34,"aspect":"ultrawide"} / アームで浮かせる {"stand":"arm"} / 白 {"color":"#f2f2f0","screen":"doc"}
+- プリセット例: モニターライトつき {"lightBar":true,"screen":"code"} / 縦置き（コード用） {"orientation":"portrait","screen":"code"} / ウルトラワイド {"inches":34,"aspect":"ultrawide"} / アームで浮かせる {"stand":"arm"} / 白 {"color":"#f2f2f0","screen":"doc"}
 
 ### laptop — ノートPC（デスク・PC / placement: onTop）
 ノートパソコン。開く角度を変えられる。机の上に置く
@@ -236,7 +241,7 @@ PC モニター 1 台。横置き・縦置き、スタンドかモニターア�
 
 ### desktopPC — デスクトップPC（デスク・PC / placement: floor）
 PC の本体。タワー型・小型・ミニ PC。床にも机の上にも置ける
-- 載せられる面（既定の寸法のとき）: 上面 高さ 484（224×460）
+- 載せられる面（既定の寸法のとき）: 上面 高さ 485（224×463）
 - form: "tower"(ミドルタワー) | "mini"(ミニタワー) | "mini_pc"(ミニ PC) (既定 "tower") — 形
 - glass: boolean (既定 true) — ガラスの横板
 - glow: "#rrggbb" (既定 #8ab4ff) — 光の色
@@ -244,9 +249,11 @@ PC の本体。タワー型・小型・ミニ PC。床にも机の上にも置�
 - プリセット例: 白いゲーミング {"color":"#f2f2f0","glow":"#ff7ab6"} / 光らない {"glass":false} / ミニ PC {"form":"mini_pc"}
 
 ### deskLamp — デスクライト（照明 / placement: onTop / 既定の高さ y=720）
-机の上に置くアーム式ライト。y=机の高さ
+机の上に置くライト。アーム式・細長い LED バー・机の奥に留めるワイドな LED・布シェード・きのこ型。クランプ式は背面(-Z)を机の奥の端に合わせる
 - 上には何も載せられない
+- style: "arm"(アーム式) | "bar"(細長い LED バー) | "clamp"(ワイド LED（クランプ式）) | "table"(布シェード) | "mushroom"(きのこ型) (既定 "arm") — 形
 - color: "#rrggbb" (既定 #2b2b2b) — 色
+- プリセット例: 細長い LED {"style":"bar","color":"#f2efe9"} / ワイド LED（クランプ） {"style":"clamp"} / 布シェードのランプ {"style":"table","color":"#c9a86a"} / きのこランプ {"style":"mushroom","color":"#e8835c"}
 
 ### officeDesk — オフィスデスク（オフィス / placement: floor）
 スチール脚の事務机（コクヨの S シリーズ風）。奥の幕板、片袖・両袖の引き出し、センター引き出しを選べる
@@ -265,17 +272,17 @@ PC の本体。タワー型・小型・ミニ PC。床にも机の上にも置�
 - frameColor: "#rrggbb" (既定 #f4f4f2) — 脚・袖
 - プリセット例: 片袖デスク {} / 平机（引き出しなし） {"pedestal":"none","center":false,"modesty":"half"} / 両袖デスク {"width":1600,"pedestal":"both"} / 木目の天板・黒脚 {"topColor":"#b8875a","frameColor":"#2a2b2e","legs":"frame","edge":"wood","modesty":"none","pedestal":"none"}
 
-### foldingChair — 折りたたみ・ミーティングチェア（オフィス / placement: floor）
-パイプ椅子（折りたためる）、ミーティングチェア（座面を跳ね上げて重ねられる、キャスター付きにもできる）、スタッキングチェア
+### foldingChair — パイプ椅子・ミーティングチェア（オフィス / placement: floor）
+パイプ椅子（折りたためる）と、ミーティングチェア（座面を跳ね上げて前後に差し込める。4 本脚・キャスター）。背と座は樹脂・メッシュ・クッションから選べる
 - 上には何も載せられない
-- style: "pipe"(パイプ椅子) | "meeting"(ミーティングチェア) | "stacking"(スタッキングチェア) (既定 "pipe") — 種類
+- style: "pipe"(パイプ椅子) | "meeting"(ミーティングチェア) (既定 "pipe") — 種類
 - folded: boolean (既定 false) — たたむ（跳ね上げる）
 - casters: boolean (既定 false) — キャスター
 - arms: boolean (既定 false) — ひじ掛け
 - back: "plastic"(樹脂) | "mesh"(メッシュ) | "cushion"(クッション) (既定 "cushion") — 背もたれ
 - seatColor: "#rrggbb" (既定 #3d4a5c) — 座面
 - frame: "chrome"(クロム) | "black"(ブラック) | "white"(ホワイト) | "silver"(シルバー) (既定 "chrome") — フレーム
-- プリセット例: パイプ椅子 {} / たたんだパイプ椅子 {"folded":true} / ミーティングチェア {"style":"meeting","casters":true,"back":"mesh","seatColor":"#2b2b2e","frame":"silver"} / 跳ね上げて重ねる {"style":"meeting","folded":true,"casters":true,"back":"plastic","seatColor":"#f4f4f2","frame":"silver"} / カフェ風スタッキング {"style":"stacking","back":"plastic","seatColor":"#9fb5a5","frame":"black"}
+- プリセット例: パイプ椅子 {} / たたんだパイプ椅子 {"folded":true} / ミーティングチェア {"style":"meeting","casters":true,"back":"mesh","seatColor":"#2b2b2e","frame":"silver"} / 跳ね上げて重ねる {"style":"meeting","folded":true,"casters":true,"back":"plastic","seatColor":"#f4f4f2","frame":"silver"} / ミーティングチェア（4 本脚） {"style":"meeting","back":"plastic","seatColor":"#9fb5a5","frame":"black"}
 
 ### partition — パーテーション（オフィス / placement: floor）
 自立式のついたて・間仕切り。布・アクリル・木・ホワイトボードの面、フレームと脚を選べる。何枚かつなげられる
@@ -302,9 +309,9 @@ PC の本体。タワー型・小型・ミニ PC。床にも机の上にも置�
 - プリセット例: 会議用 {} / 大きいボード {"width":1800,"height":1200,"content":"todo"} / 小さめ・黒フレーム {"width":900,"height":600,"content":"plan","frameColor":"#2a2b2e"}
 
 ### printer — プリンター（オフィス / placement: onTop）
-家庭用のインクジェット複合機、または A4 レーザープリンター。机や棚に置く（大きなオフィス用は「オフィス複合機」）
+家庭用のインクジェット複合機、A4 レーザープリンター、A4 レーザー複合機。机や棚に置く（大きなオフィス用は「オフィス複合機」）
 - 上には何も載せられない
-- kind: "inkjet"(インクジェット複合機) | "laser"(A4 レーザー) (既定 "inkjet") — 種類
+- kind: "inkjet"(インクジェット複合機) | "laser"(A4 レーザー) | "laserMfp"(A4 レーザー複合機) (既定 "inkjet") — 種類
 - lid: boolean (既定 false) — スキャナーのフタを開ける
 - paper: boolean (既定 true) — 印刷した紙
 - color: "#rrggbb" (既定 #f4f4f2) — 本体
@@ -527,15 +534,15 @@ PC の本体。タワー型・小型・ミニ PC。床にも机の上にも置�
 - プリセット例: スリム {"width":320,"depth":260,"dishes":3} / 2 段（白） {"tiers":2,"material":"white","width":450,"dishes":7} / 空っぽ {"dishes":0}
 
 ### bathtub — 浴槽（水まわり / placement: floor）
-浴室の浴槽（エプロン付き）。背面(-Z)を壁につける。中は空洞で、お湯を張った状態も表示できる。水栓とシャワーは別の「水栓・シャワー」を壁に付ける
+浴室の浴槽（エプロン付き）。背面(-Z)を壁につける。中は空洞で、お湯を張った状態や、ふた（シャッター・組みふた）をした状態も表示できる。水栓とシャワーは別の「水栓・シャワー」を壁に付ける
 - 上には何も載せられない
 - length: number 1000〜1800mm (既定 1300、1000〜2000 まで指定可) — 長さ
 - width: number 650〜900mm (既定 750、650〜1000 まで指定可) — 幅（奥行き）
 - height: number 400〜650mm (既定 550、400〜700 まで指定可) — 高さ
 - water: boolean (既定 false) — お湯を張る
-- lid: boolean (既定 false) — 風呂ふた
+- lid: "none"(なし) | "roll"(シャッターふた) | "rolled"(シャッターふた（巻いてある）) | "panels"(組みふた) | "half"(組みふた（半分あける）) (既定 "none") — 風呂ふた
 - color: "#rrggbb" (既定 #f6f4ef) — 色
-- プリセット例: ユニットバス 1116 {"length":1100,"width":700,"height":550} / ゆったり 1418 {"length":1400,"width":800,"water":true} / ふたをした状態 {"lid":true}
+- プリセット例: ユニットバス 1116 {"length":1100,"width":700,"height":550} / ゆったり 1418 {"length":1400,"width":800,"water":true} / ふたをした状態 {"lid":"roll"}
 
 ### faucetShower — 水栓・シャワー（水まわり / placement: wall / 既定の高さ y=750（大きさや天井高で変わる））
 壁に付ける水栓とシャワー。浴槽の上の壁、洗い場、洗濯機の横など。背面を壁につけ、position y は水栓の下端（浴槽の上なら浴槽の高さ＋200 くらい）
@@ -925,7 +932,8 @@ PC の本体。タワー型・小型・ミニ PC。床にも机の上にも置�
         "topColor": "#d2ad7c",
         "legColor": "#d2ad7c",
         "kotatsu": false,
-        "futonColor": "#9a7b6a"
+        "futonColor": "#9a7b6a",
+        "futonPattern": "plain"
       }
     },
     {
@@ -1011,7 +1019,8 @@ PC の本体。タワー型・小型・ミニ PC。床にも机の上にも置�
         "legColor": "#2f2f31",
         "drawer": false,
         "kotatsu": false,
-        "futonColor": "#9a7b6a"
+        "futonColor": "#9a7b6a",
+        "futonPattern": "plain"
       }
     },
     {
@@ -1029,6 +1038,7 @@ PC の本体。タワー型・小型・ミニ PC。床にも机の上にも置�
         "orientation": "landscape",
         "stand": "stand",
         "screen": "wallpaper",
+        "lightBar": false,
         "color": "#1d1d20"
       }
     },

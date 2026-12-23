@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { brushedLines, fabricWeave, kraftPaper, leafVein, netAlpha, softNoise, woodGrain } from './textures'
+import { brushedLines, drawnTexture, fabricWeave, kraftPaper, leafVein, netAlpha, softNoise, woodGrain } from './textures'
 
 /**
  * Shared material library for assets. Materials are cached by (kind, color, options),
@@ -239,6 +239,30 @@ export function printedMat(key: string, map: THREE.Texture, kind: 'paper' | 'glo
         clearcoat: kind === 'gloss' ? 0.6 : 0,
         clearcoatRoughness: 0.2,
       })
+    m.name = k
+    cache.set(k, m)
+  }
+  return m
+}
+
+/** Woven cloth with a pattern, repeating every `size` m of cloth. `draw` paints one repeat on the base colour. */
+export function patternedCloth(key: string, color: string, size: number, draw: (ctx: CanvasRenderingContext2D, w: number) => void): THREE.Material {
+  const k = `patterned|${key}|${color}`
+  let m = cache.get(k)
+  if (!m) {
+    const map = drawnTexture(`cloth-${key}-${color}`, 512, 512, (ctx, w) => {
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, w, w)
+      draw(ctx, w)
+    })
+    map.wrapS = map.wrapT = THREE.RepeatWrapping
+    map.repeat.set(1 / size, 1 / size)
+    const f = create('fabric', '#ffffff', { side: THREE.DoubleSide }) as THREE.MeshPhysicalMaterial
+    f.map = map
+    f.bumpMap = map
+    f.bumpScale = 0.3
+    f.sheenColor = new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35)
+    m = f
     m.name = k
     cache.set(k, m)
   }

@@ -1,28 +1,129 @@
 import * as THREE from 'three'
 import { mat } from '../../three/materials'
-import { cyl, group, lathe, panelOn, tube } from '../kit'
+import { cyl, group, lathe, panelOn, tube, panel, merged, extrude, roundedRect, bentPanel, deg } from '../kit'
 import { p } from '../params'
-import { hollowBox, hollowCylinder } from '../parts'
+import { hollowBox, hollowCylinder, rod, mouldedBasin } from '../parts'
 import { buildStorage } from '../storageKit'
+import { hungCloth } from '../soft'
 import { defineAsset } from '../types'
 
 /** Bathroom fittings: bathtub, toilet, washbasin. Back against the wall (-Z), front +Z. */
 
 const SANITARY = ['#f6f4ef', '#ffffff', '#efe6d6', '#e9d9d6', '#d9e4ea', '#2f2f31']
 
-/** A chrome single-lever mixer tap, its spout pointing +Z. Origin: where it meets the wall / deck. */
-function mixer(chrome: THREE.Material, wall: boolean) {
+/** A deck-mounted single-lever tap, its spout pointing +Z. Origin: where it stands on the deck. */
+function deckTap(m: THREE.Material) {
+  return group(
+    lathe([[0, 0], [29, 0], [29, 5], [23, 9], [21, 60], [22, 96], [24, 112], [21, 121], [0, 124]], m, [0, 0, 0], { segments: 28 }),
+    tube([[0, 74, 8], [0, 98, 60], [0, 101, 105], [0, 86, 128]], 11, m, { segments: 26, tension: 0.5 }),
+    cyl(12, 12, 8, mat('stainless', '#8e9196'), [0, 80, 130], { rot: [0.5, 0, 0], segments: 16 }),
+    tube([[0, 118, 0], [0, 134, 20], [0, 146, 82]], 6.5, m, { segments: 14, tension: 0.4 }),
+  )
+}
+
+/**
+ * A wall-mounted thermostatic mixer: two elbows out of the wall, a horizontal body with a temperature dial on the left
+ * and the spout / shower lever on the right, a swivel spout under it. Origin: on the wall, at the body's height.
+ */
+function wallMixer(m: THREE.Material) {
   const g = group()
-  if (wall) {
-    // Wall-mounted thermostatic mixer: a horizontal body with two knobs and a spout below.
-    g.add(cyl(22, 22, 300, chrome, [0, 0, 45], { rot: [0, 0, Math.PI / 2], segments: 24 }))
-    for (const s of [-1, 1]) g.add(cyl(30, 30, 40, chrome, [s * 170, 0, 45], { rot: [0, 0, Math.PI / 2], segments: 24 }))
-    for (const s of [-1, 1]) g.add(cyl(12, 12, 45, chrome, [s * 90, 0, 22], { rot: [Math.PI / 2, 0, 0], segments: 12 }))
-    g.add(cyl(12, 9, 110, chrome, [0, -30, 100], { rot: [Math.PI / 2 - 0.25, 0, 0], segments: 14 }))
-  } else {
-    g.add(cyl(22, 25, 150, chrome, [0, 75, 0], { segments: 24 }))
-    g.add(tube([[0, 140, 0], [0, 170, 40], [0, 165, 110], [0, 140, 130]], 11, chrome, { segments: 20, tension: 0.4 }))
-    g.add(cyl(6, 6, 90, chrome, [0, 160, -40], { rot: [Math.PI / 2 - 0.4, 0, 0], segments: 10 }))
+  const grey = mat('plastic', '#4d5055', { roughness: 0.4 })
+  const z = 58
+  const along: { rot: [number, number, number] } = { rot: [0, 0, Math.PI / 2] }
+  g.add(cyl(23, 23, 216, m, [0, 0, z], { ...along, segments: 28 }))
+  for (const s of [-1, 1]) {
+    // Wall flange, elbow and union nut.
+    g.add(lathe([[0, 0], [33, 0], [33, 3], [18, 14], [0, 14]], m, [s * 75, 0, 0], { rot: [Math.PI / 2, 0, 0], segments: 28 }))
+    g.add(cyl(12, 12, 40, m, [s * 75, 0, 24], { rot: [Math.PI / 2, 0, 0], segments: 16 }))
+    g.add(cyl(19, 19, 12, m, [s * 75, 0, 31], { rot: [Math.PI / 2, 0, 0], segments: 6 }))
+    // Handles, with a groove where they meet the body and a grip bar.
+    g.add(cyl(21, 21, 8, grey, [s * 110, 0, z], { ...along, segments: 24 }))
+    g.add(lathe([[0, 0], [27, 0], [28, 3], [27, 42], [23, 48], [0, 49]], m, [s * 113, 0, z], { rot: [0, 0, -s * Math.PI / 2], segments: 28 }))
+    g.add(panel(34, 9, 30, m, [s * 138, 0, z + 28], { edge: 3 }))
+    // Temperature marks: blue to red around the left dial.
+    if (s < 0) ['#4f7fc4', '#8fa3b5', '#d8a24a', '#cf4a3f'].forEach((c, i) => {
+      const a = 0.25 + i * 0.38
+      g.add(cyl(2.6, 2.6, 1.6, mat('plastic', c), [-104, Math.sin(a) * 23.6, z + Math.cos(a) * 23.6], { rot: [Math.PI / 2 - a, 0, 0], segments: 10 }))
+    })
+  }
+  // Swivel spout from under the body.
+  g.add(cyl(16, 18, 20, m, [0, -26, z], { segments: 22 }))
+  g.add(tube([[0, -30, z], [0, -42, z + 22], [0, -46, z + 95], [0, -52, z + 132], [0, -70, z + 140]], 11, m, { segments: 34, tension: 0.45 }))
+  g.add(cyl(12.5, 12.5, 9, mat('stainless', '#8e9196'), [0, -72, z + 140], { segments: 18 }))
+  return g
+}
+
+/** A coiled shower hose hanging in a U between two ends that both point straight down. */
+function showerHose(a: [number, number, number], b: [number, number, number], length: number, m: THREE.Material) {
+  const across = Math.max(40, Math.hypot(b[0] - a[0], b[2] - a[2]))
+  const low = Math.max(-175, (a[1] + b[1] + across * 0.57 - length) / 2)
+  const at = (t: number, y: number): THREE.Vector3 => new THREE.Vector3(a[0] + (b[0] - a[0]) * t, y, a[2] + (b[2] - a[2]) * t + 26 * Math.sin(t * Math.PI))
+  const bend = Math.min(across * 0.6, 150)
+  const pts = [at(0, a[1]), at(0.01, (a[1] + low + bend) / 2), at(0.05, low + bend * 0.75), at(0.22, low + bend * 0.16), at(0.42, low), at(0.68, low + bend * 0.2), at(0.92, low + bend), at(0.99, (b[1] + low + bend) / 2), at(1, b[1])]
+  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 300, 7, 8, false)
+  // The coil: every other ring is a little thinner.
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const nor = geo.attributes.normal as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) if (Math.floor(i / 9) % 2) pos.setXYZ(i, pos.getX(i) - nor.getX(i) * 1.3, pos.getY(i) - nor.getY(i) * 1.3, pos.getZ(i) - nor.getZ(i) * 1.3)
+  geo.computeVertexNormals()
+  const mesh = new THREE.Mesh(geo, m)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  return mesh
+}
+
+/** The dots of a spray plate, facing +Y before `rot`. */
+function sprayHoles(r: number, step: number) {
+  const m = mat('rubber', '#55585c')
+  const dots: THREE.Mesh[] = []
+  for (let q = 0; q <= r; q += step) {
+    const n = q ? Math.round((2 * Math.PI * q) / step) : 1
+    for (let k = 0; k < n; k++) dots.push(cyl(1.7, 1.7, 1.6, m, [Math.cos((k / n) * Math.PI * 2) * q, 0, Math.sin((k / n) * Math.PI * 2) * q], { segments: 6 }))
+  }
+  return merged(dots, m, { castShadow: false })
+}
+
+/**
+ * A roll-up bath lid (シャッターふた): one unbroken ribbed sheet over the tub, or mostly rolled up at the left end.
+ * Origin: on the rim, centred.
+ */
+function shutterLid(L: number, W: number, rolled: boolean) {
+  const m = mat('plastic', '#dfe8ec', { roughness: 0.4 })
+  const g = group()
+  const pitch = 36
+  const sheet = (len: number, x0: number) => {
+    const s = new THREE.Shape()
+    const n = Math.round(len / pitch)
+    const step = len / n
+    s.moveTo(x0, 0)
+    s.lineTo(x0 + len, 0)
+    for (let i = n; i > 0; i--) {
+      const x = x0 + i * step
+      s.lineTo(x, 8)
+      s.bezierCurveTo(x - 3, 15, x - step + 3, 15, x - step, 8)
+    }
+    s.lineTo(x0, 0)
+    // Extruded along Z, its outline in XY: closed on every side.
+    return extrude(s, W, m, [0, 0.4, 0])
+  }
+  g.add(sheet(rolled ? 260 : L, -L / 2))
+  if (rolled) {
+    const R = 74
+    const s = new THREE.Shape()
+    for (let k = 0; k <= 156; k++) {
+      const a = (k / 156) * Math.PI * 2
+      const q = R - 4 * Math.pow(Math.abs(Math.sin(a * 6.5)), 6)
+      if (k) s.lineTo(Math.cos(a) * q, Math.sin(a) * q)
+      else s.moveTo(q, 0)
+    }
+    g.add(extrude(s, W, m, [-L / 2 + 260, R - 2, 0]))
+    // The windings, seen at both ends.
+    const spiral: [number, number, number][] = []
+    for (let k = 0; k <= 60; k++) {
+      const a = (k / 60) * Math.PI * 7
+      spiral.push([Math.cos(a) * (8 + k), Math.sin(a) * (8 + k), 0])
+    }
+    for (const e of [-1, 1]) g.add(tube(spiral, 1.6, mat('plastic', '#8d9ba3', { roughness: 0.6 }), { segments: 150, tension: 0.5 }).translateX(-L / 2 + 260).translateY(R - 2).translateZ((e * W) / 2))
   }
   return g
 }
@@ -31,7 +132,7 @@ export const bathtub = defineAsset({
   type: 'bathtub',
   label: '浴槽',
   category: 'bath',
-  description: '浴室の浴槽（エプロン付き）。背面(-Z)を壁につける。中は空洞で、お湯を張った状態も表示できる。水栓とシャワーは別の「水栓・シャワー」を壁に付ける',
+  description: '浴室の浴槽（エプロン付き）。背面(-Z)を壁につける。中は空洞で、お湯を張った状態や、ふた（シャッター・組みふた）をした状態も表示できる。水栓とシャワーは別の「水栓・シャワー」を壁に付ける',
   placement: 'floor',
   surfaces: () => [],
   params: {
@@ -39,40 +140,57 @@ export const bathtub = defineAsset({
     width: p.mm('幅（奥行き）', 650, 900, 750, { hardMax: 1000 }),
     height: p.mm('高さ', 400, 650, 550, { hardMax: 700, hint: 'またぎの高さ' }),
     water: p.bool('お湯を張る', false),
-    lid: p.bool('風呂ふた', false),
+    lid: p.select('風呂ふた', { none: 'なし', roll: 'シャッターふた', rolled: 'シャッターふた（巻いてある）', panels: '組みふた', half: '組みふた（半分あける）' }, 'none'),
     color: p.color('色', '#f6f4ef', { swatches: SANITARY }),
   },
   presets: [
     { name: 'ユニットバス 1116', params: { length: 1100, width: 700, height: 550 } },
     { name: 'ゆったり 1418', params: { length: 1400, width: 800, water: true } },
-    { name: 'ふたをした状態', params: { lid: true } },
+    { name: 'ふたをした状態', params: { lid: 'roll' } },
   ],
   body: ({ length: L, width: W, height: H }) => ({ min: { x: -L / 2, y: 0, z: -W / 2 }, max: { x: L / 2, y: H, z: W / 2 } }),
   build({ length: L, width: W, height: H, water, lid, color }) {
     const g = group()
     const shell = mat('gloss', color, { roughness: 0.18 })
     const chrome = mat('chrome', '#d9dcdf', { roughness: 0.12 })
-    // The tub: thick walls with a flat rim, open on top; the inside a shade lighter.
-    g.add(hollowBox(L, H, W, 70, shell, { open: 'top', edge: 18, inner: mat('gloss', color, { roughness: 0.12 }) }))
-    // Apron: the front face is a slightly proud panel with a shadow line along the floor.
-    g.add(panelOn(L - 10, H - 30, 8, shell, 0, 20, W / 2 + 2, { edge: 4 }))
-    g.add(panelOn(L - 20, 20, 6, mat('matte', '#8f8a84'), 0, 0, W / 2 - 4))
-    g.add(cyl(18, 18, 3, chrome, [L / 2 - 180, 72, -W / 2 + 180], { segments: 20 })) // drain
+    // One moulded piece: a rim, a bowl with a leaning backrest at the right end, and an apron around it.
+    const depth = H - 70
+    const [hl, hw, slope] = [L / 2 - 80, W / 2 - 72, Math.min(190, L * 0.12)]
+    g.add(mouldedBasin({ l: L, w: W, hl, hw, depth, r: 120, slope, taper: 45 }, shell, mat('gloss', color, { roughness: 0.12 })).translateY(H))
+    for (const s of [-1, 1]) g.add(panelOn(24, H - 32, W - 24, shell, s * (L / 2 - 16), 0, 0, { edge: 6 }))
+    g.add(panelOn(L - 24, H - 32, 20, shell, 0, 0, -W / 2 + 14, { edge: 4 }))
+    // Apron: a front panel set back under the rim, with a pressed field and a shadow line along the floor.
+    g.add(panelOn(L - 28, H - 62, 20, shell, 0, 28, W / 2 - 20, { edge: 5 }))
+    g.add(panelOn(L - 150, H - 170, 5, shell, 0, 82, W / 2 - 9, { edge: 2.5 }))
+    g.add(panelOn(L - 40, 30, 12, mat('matte', '#8f8a84'), 0, 0, W / 2 - 30))
+    // Drain with its plug, and the push button on the rim.
+    g.add(cyl(26, 26, 5, chrome, [-hl + 150, 74, 0], { segments: 24 }), cyl(14, 17, 7, mat('rubber', '#2a2a2a'), [-hl + 150, 79, 0], { segments: 20 }))
+    g.add(cyl(17, 19, 7, chrome, [-hl + 40, H + 2, -W / 2 + 36], { segments: 24 }))
+    // Circulation inlet (追い焚き) on the wall end.
+    g.add(cyl(38, 40, 14, mat('plastic', '#dfe1e0'), [-hl + 42, 190, 0], { rot: [0, 0, Math.PI / 2], segments: 28 }))
     if (water) {
-      const m = mat('glass', '#bfe0e9', { opacity: 0.45 })
-      const surf = new THREE.Mesh(new THREE.PlaneGeometry(L - 150, W - 150), m)
+      const k = 0.26
+      const surf = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(hl * 2 - 2 * 45 * k - slope * k, hw * 2 - 2 * 45 * k, 110), 8), mat('glass', '#bfe0e9', { opacity: 0.45 }))
       surf.rotation.x = -Math.PI / 2
-      surf.position.y = H * 0.72
+      surf.position.set((-slope * k) / 2, H - depth * k, 0)
       surf.userData.noShadow = true
       g.add(surf)
     }
-    if (lid) {
-      // A roll-up lid laid flat on the rim: slats across the tub.
-      const slats: THREE.Mesh[] = []
-      const lm = mat('plastic', '#e7ecef', { roughness: 0.35 })
-      const n = Math.round((L - 40) / 60)
-      for (let i = 0; i < n; i++) slats.push(cyl(14, 14, W - 30, lm, [-L / 2 + 20 + (i + 0.5) * ((L - 40) / n), H + 14, 0], { rot: [Math.PI / 2, 0, 0], segments: 10 }))
-      for (const m of slats) g.add(m)
+    if (lid === 'roll' || lid === 'rolled') g.add(shutterLid(L - 16, W - 24, lid === 'rolled').translateY(H))
+    if (lid === 'panels' || lid === 'half') {
+      // Insulated boards across the tub, with a finger notch each; half open = one board lifted onto the next.
+      const lm = mat('plastic', '#eef1f2', { roughness: 0.45 })
+      const trim = mat('plastic', '#a9b7bf', { roughness: 0.5 })
+      const n = L > 1450 ? 3 : 2
+      const bw = (L - 16) / n
+      for (let i = 0; i < n; i++) {
+        const moved = lid === 'half' && i === n - 1
+        const x = -L / 2 + 8 + bw * ((moved ? i - 1 : i) + 0.5) + (moved ? 24 : 0)
+        const y = H + (moved ? 25 : 0)
+        g.add(panelOn(bw - 3, 24, W - 24, lm, x, y, 0, { edge: 8 }))
+        for (const s of [-1, 1]) g.add(panelOn(bw - 40, 2, 9, trim, x, y + 23.2, s * (W / 2 - 60), { edge: 0.8 }))
+        g.add(panelOn(110, 3, 26, trim, x, y + 23, W / 2 - 110, { edge: 1.2 }))
+      }
     }
     return g
   },
@@ -100,21 +218,22 @@ export const toilet = defineAsset({
     const china = mat('ceramic', color)
     const seatM = mat('plastic', color === '#2f2f31' ? '#2f2f31' : '#fbfaf7', { roughness: 0.3 })
     const back = tank === 'tank' ? -330 : -300
-    // Bowl: an oval china pot on a narrower foot, hollow so an open lid shows the water inside.
-    const oval = 1.35
-    const foot = lathe([[0, 0], [125, 0], [135, 160], [170, 300], [0, 300]], china, [0, 0, 0], { segments: 40 })
-    foot.scale.z = oval
-    foot.position.z = 20
-    const bowl = hollowCylinder(185, 90, 22, china, { segments: 48 })
-    bowl.position.set(0, 300, 20)
-    bowl.scale.z = oval
-    const water = new THREE.Mesh(new THREE.CircleGeometry(95, 32), mat('glass', '#cfe6ee', { opacity: 0.6 }))
+    // One piece of china: a skirted foot that swells into an oval bowl, hollow so an open lid shows the water inside.
+    const oval = 1.32
+    const pot = lathe(
+      [[0, 0], [126, 0], [130, 6], [124, 40], [119, 120], [128, 200], [158, 285], [181, 345], [188, 376], [186, 388], [176, 392], [156, 392], [146, 384], [140, 350], [118, 300], [84, 262], [50, 246], [0, 242]],
+      china,
+      [0, 0, 20],
+      { segments: 56 },
+    )
+    pot.scale.z = oval
+    const water = new THREE.Mesh(new THREE.CircleGeometry(112, 36), mat('glass', '#cfe6ee', { opacity: 0.6 }))
     water.rotation.x = -Math.PI / 2
-    water.position.set(0, 335, 0)
-    water.scale.y = 1.3
-    g.add(foot, bowl, water)
-    // Rear deck the seat hinges on, joined to the back.
-    g.add(panelOn(320, 70, 200, china, 0, 320, back + 100, { edge: 20 }))
+    water.position.set(0, 290, 20)
+    water.scale.y = oval
+    g.add(pot, water)
+    // The trapway housing runs back to the wall under a rear deck that the seat hinges on.
+    g.add(panelOn(216, 330, 210, china, 0, 0, back + 112, { edge: 34 }), panelOn(330, 78, 190, china, 0, 312, back + 96, { edge: 24 }))
     const seatY = 392
     const hingeZ = back + 160
     // Seat ring and lid hinge at the back; they swing up around it.
@@ -135,8 +254,8 @@ export const toilet = defineAsset({
     if (washlet) {
       // The washlet unit at the back of the seat and a control arm on the right.
       g.add(panelOn(380, 90, 160, seatM, 0, seatY - 20, back + 110, { edge: 25 }))
-      g.add(panelOn(70, 40, 230, seatM, 245, seatY - 10, back + 260, { edge: 12 }))
-      for (let i = 0; i < 4; i++) g.add(cyl(7, 7, 4, mat('plastic', i === 0 ? '#e0533d' : '#5b7c99'), [245, seatY + 32, back + 200 + i * 30], { segments: 12 }))
+      g.add(panelOn(70, 40, 230, seatM, 220, seatY - 10, back + 260, { edge: 12 }))
+      for (let i = 0; i < 4; i++) g.add(cyl(7, 7, 4, mat('plastic', i === 0 ? '#e0533d' : '#5b7c99'), [222, seatY + 31, back + 200 + i * 30], { segments: 12 }))
     }
     if (tank === 'tank') {
       // Cistern against the wall with a lid and a lever on the left; a small hand-wash bowl on top.
@@ -178,32 +297,34 @@ export const washbasin = defineAsset({
     const D = style === 'vanity' ? 540 : 440
     const top = style === 'vanity' ? 800 : 820
     if (style === 'vanity') {
-      // Cabinet with two doors (or one when narrow), a china top with the bowl set into it.
-      const cab = buildStorage({ W, H: top - 20, D: D - 20, finish: 'melamine', color, cols: 1, sections: [{ kind: 'hinged', rows: 1, weight: 1 }], span: 'whole', open, handle: 'bar', base: 'plinth', back: true })
+      // A cabinet with doors, and on it one moulded china piece: counter, tap deck and bowl.
+      const block = 150
+      const cab = buildStorage({ W, H: top - block, D: D - 20, finish: 'melamine', color, cols: 1, sections: [{ kind: 'hinged', rows: 1, weight: 1 }], span: 'whole', open, handle: 'bar', base: 'plinth', back: true })
       cab.position.z = -10
       g.add(cab)
-      g.add(panelOn(W, 25, D, china, 0, top - 25, 0, { edge: 10 }))
-      const bowl = hollowCylinder(Math.min(200, W * 0.3), 130, 12, china, { segments: 40, lip: 8 })
-      bowl.scale.z = 0.75
-      bowl.position.set(0, top - 120, 30)
-      g.add(bowl)
+      g.add(mouldedBasin({ l: W, w: D, hl: W / 2 - 45, hw: D / 2 - 82, oz: 42, depth: 135, r: 70, taper: 22 }, china, china).translateY(top))
+      for (const s of [-1, 1]) {
+        g.add(panelOn(16, block - 24, D - 14, china, s * (W / 2 - 10), top - block, 0, { edge: 4 }))
+        g.add(panelOn(W - 20, block - 24, 16, china, 0, top - block, s * (D / 2 - 10), { edge: 4 }))
+      }
+      g.add(cyl(20, 22, 4, chrome, [0, top - 136, 42], { segments: 22 }), cyl(13, 13, 5, mat('rubber', '#3a3b3e'), [0, top - 134, 42], { segments: 18 }))
     } else {
       // A wall-hung basin on a china column.
-      g.add(lathe([[0, 0], [110, 0], [80, 40], [70, 640], [0, 640]], china, [0, 0, -40], { segments: 32 }))
+      g.add(lathe([[0, 0], [110, 0], [80, 40], [78, 640], [120, 668], [0, 668]], china, [0, 0, -30], { segments: 32 }))
       const bowl = hollowCylinder(Math.min(240, W * 0.45), 160, 18, china, { segments: 40, lip: 10 })
       bowl.scale.z = 0.8
       bowl.position.set(0, top - 160, 0)
       g.add(bowl)
       g.add(panelOn(W * 0.9, 40, 120, china, 0, top - 40, -D / 2 + 60, { edge: 12 }))
     }
-    const tap = mixer(chrome, false)
-    tap.position.set(0, top, -D / 2 + 70)
+    const tap = deckTap(chrome)
+    tap.position.set(0, top, -D / 2 + 62)
     g.add(tap)
     if (mirror !== 'none') {
       const mw = style === 'vanity' ? W : Math.min(W, 450)
       const mh = mirror === 'cabinet' ? 750 : 600
       const md = mirror === 'cabinet' ? 140 : 20
-      const y0 = top + 280
+      const y0 = top + 220
       if (mirror === 'cabinet') {
         // Mirror cabinet: a box with a mirrored front and a light bar on top.
         g.add(hollowBox(mw, mh, md, 15, mat('matte', color, { roughness: 0.55 }), { open: 'front', edge: 3 }).translateY(y0).translateZ(-D / 2 + md / 2))
@@ -240,6 +361,15 @@ export const faucetShower = defineAsset({
   elevation: (q) => (q.kind === 'tap' ? 1100 : 750),
   contactShadow: false,
   surfaces: () => [],
+  // The hose is soft: where it hangs doesn't count as being in the way.
+  body: ({ kind, bar, spread }) => {
+    if (kind === 'tap') return { min: { x: -40, y: 0, z: -70 }, max: { x: 40, y: 80, z: 45 } }
+    const bath = kind === 'bath'
+    return {
+      min: { x: Math.min(-165, bath ? spread - 60 : 0), y: 0, z: -70 },
+      max: { x: Math.max(165, bath ? spread + 60 : 0), y: bath ? 280 + bar : kind === 'fixed' ? 1290 : 95, z: kind === 'fixed' ? 400 : 135 },
+    }
+  },
   params: {
     kind: p.select('種類', FAUCETS, 'bath', { group: '形' }),
     bar: p.mm('スライドバーの長さ', 500, 1200, 900, { hint: '水栓とシャワーのとき', hardMax: 1500 }),
@@ -256,34 +386,61 @@ export const faucetShower = defineAsset({
     const m = fittingMat(color)
     const back = -70
     if (kind === 'tap') {
-      // One tap: a short spout with a lever and a hose connector, for a washing machine.
-      g.add(cyl(26, 26, 14, m, [0, 40, back + 7], { rot: [Math.PI / 2, 0, 0], segments: 20 }))
-      g.add(cyl(11, 11, 90, m, [0, 40, back + 55], { rot: [Math.PI / 2, 0, 0], segments: 14 }))
-      g.add(cyl(11, 9, 50, m, [0, 15, back + 98], { segments: 14 }))
-      g.add(panelOn(70, 10, 14, m, 0, 62, back + 40, { edge: 3 }))
+      // One tap: a short spout with a lever and a hose nipple, for a washing machine.
+      g.add(lathe([[0, 0], [30, 0], [30, 3], [16, 12], [0, 12]], m, [0, 40, back], { rot: [Math.PI / 2, 0, 0], segments: 24 }))
+      g.add(tube([[0, 40, back + 6], [0, 40, back + 70], [0, 30, back + 92], [0, 8, back + 96]], 12, m, { segments: 24, tension: 0.4 }))
+      g.add(cyl(13, 15, 12, m, [0, 6, back + 96], { segments: 6 }))
+      g.add(cyl(9, 10, 22, m, [0, 60, back + 46], { segments: 16 }), panelOn(74, 9, 16, m, 0, 68, back + 46, { edge: 3.5 }))
       return g
     }
-    // Thermostatic mixer on two elbows, its spout pointing down.
-    const tap = mixer(m, true)
-    tap.position.set(0, 60, back)
+    const my = 60
+    const tap = wallMixer(m)
+    tap.position.set(0, my, back)
     g.add(tap)
+    const steel = mat('stainless', '#c9cdd1')
     if (kind === 'bath') {
-      // Slide bar beside the mixer with the hand shower clipped near the top, its hose looping down.
+      // A slide bar beside the mixer; the hand shower sits in its holder, tilted down, and the hose hangs in a U from
+      // the outlet under the mixer up to the end of the handle.
       const x = spread
       const y0 = 260
-      g.add(cyl(12, 12, bar, m, [x, y0 + bar / 2, back + 30], { segments: 14 }))
-      for (const y of [y0, y0 + bar]) g.add(cyl(14, 14, 30, m, [x, y, back + 15], { rot: [Math.PI / 2, 0, 0], segments: 12 }))
-      const hy = y0 + bar - 50
-      const head = group(cyl(14, 10, 200, m, [0, -100, 0], { segments: 14 }), cyl(42, 38, 22, m, [0, 6, 18], { rot: [Math.PI / 2 - 0.3, 0, 0], segments: 24 }))
-      head.position.set(x, hy, back + 60)
-      g.add(head)
-      g.add(tube([[x, hy - 200, back + 60], [x - 30, (hy - 200) / 2 + 40, back + 120], [x * 0.4, 0, back + 110], [140, 40, back + 70]], 7, mat('chrome', '#c9cdd1', { roughness: 0.3 }), { segments: 40, tension: 0.5 }))
+      const bz = back + 46
+      g.add(cyl(11, 11, bar + 40, m, [x, y0 + bar / 2, bz], { segments: 18 }))
+      for (const y of [y0, y0 + bar]) {
+        g.add(lathe([[0, 0], [22, 0], [22, 4], [14, 9], [12, 34], [0, 34]], m, [x, y, back], { rot: [Math.PI / 2, 0, 0], segments: 22 }))
+        g.add(cyl(16, 16, 34, m, [x, y, bz], { segments: 20 }))
+      }
+      const hy = y0 + bar - 120
+      const hz = bz + 48
+      g.add(cyl(18, 18, 42, m, [x, hy, bz], { segments: 20 }), cyl(9, 9, 34, m, [x + 24, hy, bz], { rot: [0, 0, Math.PI / 2], segments: 14 }), cyl(12, 13, 24, m, [x, hy, bz + 24], { rot: [Math.PI / 2, 0, 0], segments: 16 }))
+      const tilt = 0.14
+      const hand = group(
+        cyl(19, 16, 34, m, [0, 0, 0], { segments: 20 }),
+        lathe([[0, -112], [9, -112], [11, -104], [13, -40], [12.5, 30], [15, 88], [0, 96]], m, [0, 0, 0], { segments: 20 }),
+      )
+      const head = group(
+        lathe([[0, 0], [20, 0], [40, 10], [50, 22], [50, 28], [46, 30], [0, 30]], m, [0, 0, 0], { segments: 36 }),
+        cyl(44, 44, 2, mat('plastic', '#eceeee', { roughness: 0.4 }), [0, 30.4, 0], { segments: 32 }),
+        sprayHoles(38, 9.5).translateY(31.6),
+      )
+      head.position.set(0, 92, -4)
+      head.rotation.x = Math.PI / 2 + 0.55
+      hand.add(head)
+      hand.position.set(x, hy, hz)
+      hand.rotation.x = tilt
+      g.add(hand)
+      const out = x >= 0 ? 38 : -38
+      g.add(cyl(11, 12, 26, m, [out, my - 28, back + 58], { segments: 18 }), cyl(12, 12, 12, m, [out, my - 42, back + 58], { segments: 6 }))
+      const end: [number, number, number] = [x, hy - 108 * Math.cos(tilt), hz - 108 * Math.sin(tilt)]
+      g.add(showerHose([out, my - 44, back + 58], end, 1600, steel), cyl(10.5, 9, 22, m, [end[0], end[1] - 4, end[2]], { segments: 16 }))
     }
     if (kind === 'fixed') {
-      // A riser pipe from the mixer up to a wide head on an arm.
-      g.add(cyl(12, 12, 1150, m, [170, 60 + 575, back + 30], { segments: 14 }))
-      g.add(cyl(10, 10, 300, m, [170, 1210, back + 180], { rot: [Math.PI / 2, 0, 0], segments: 12 }))
-      g.add(cyl(110, 110, 12, m, [170, 1195, back + 300], { segments: 40 }))
+      // A riser from the top of the mixer, bent forward over the head, with a bracket on the wall.
+      const z = back + 58
+      g.add(cyl(16, 18, 18, m, [0, my + 28, z], { segments: 20 }))
+      g.add(tube([[0, my + 26, z], [0, 700, z], [0, 1185, z], [0, 1240, z + 22], [0, 1262, z + 90], [0, 1266, z + 290], [0, 1258, z + 312], [0, 1226, z + 316]], 11, m, { segments: 90, tension: 0.25 }))
+      g.add(rod([0, 1000, back], [0, 1000, z], 8, m), cyl(16, 16, 30, m, [0, 1000, z], { segments: 18 }), cyl(22, 22, 5, m, [0, 1000, back + 2.5], { rot: [Math.PI / 2, 0, 0], segments: 20 }))
+      g.add(lathe([[0, 0], [112, 0], [115, 4], [112, 9], [26, 17], [15, 30], [0, 32]], m, [0, 1198, z + 316], { segments: 48 }))
+      g.add(sprayHoles(100, 15).translateY(1197.4).translateZ(z + 316))
     }
     return g
   },
@@ -339,22 +496,29 @@ export const wallAccessory = defineAsset({
       for (const s of [-1, 1]) post((s * (W - 40)) / 2, 0, out)
       g.add(cyl(r, r, W - 20, m, [0, 0, back + out], { rot: [0, 0, Math.PI / 2], segments: 18 }))
       if (towel && kind === 'towelBar') {
-        const tw = Math.min(W - 80, 500)
-        for (const s of [-1, 1]) g.add(panelOn(tw, 420 - (s > 0 ? 0 : 60), 6, cloth, 0, -420 + (s > 0 ? 0 : 60), back + out + s * 12, { edge: 3, grain: 'y' }))
-        g.add(cyl(14, 14, tw, cloth, [0, 0, back + out], { rot: [0, 0, Math.PI / 2], segments: 12 }))
+        g.add(hungCloth(Math.min(W - 80, 420), 430, 360, cloth, { r, t: 14, wave: 5 }).translateZ(back + out))
       }
     } else if (kind === 'towelRing') {
       post(0, 0, 40)
       const ring = new THREE.Mesh(new THREE.TorusGeometry(90, 7, 10, 40), m)
       ring.position.set(0, -95, back + 50)
       g.add(ring)
-      if (towel) g.add(panelOn(280, 360, 26, cloth, 0, -460, back + 50, { edge: 10, grain: 'y' }))
+      if (towel) g.add(hungCloth(168, 330, 280, cloth, { r: 7, t: 20, wave: 16 }).translateY(-185).translateZ(back + 50))
     } else if (kind === 'paper' || kind === 'paperDouble') {
       // Holder arm(s) with a roll of paper each; the double one has a small shelf on top.
       const rolls = kind === 'paperDouble' ? [-80, 80] : [0]
       for (const x of rolls) {
         g.add(panelOn(130, 30, 10, m, x, 25, back + 5, { edge: 3 }))
-        g.add(cyl(5, 5, 110, m, [x, 0, back + 70], { rot: [0, 0, Math.PI / 2], segments: 10 }))
+        // Side arms down to the core, and a flap resting on the roll.
+        for (const s of [-1, 1]) {
+          const arm = panel(4, 22, 84, m, [x + s * 60, 18, back + 40], { edge: 1.5 })
+          arm.rotation.x = 0.45
+          g.add(arm)
+        }
+        const flap = panel(112, 3, 96, m, [x, 58, back + 52], { edge: 1.5 })
+        flap.rotation.x = 0.12
+        g.add(flap, cyl(4, 4, 112, m, [x, 52, back + 8], { rot: [0, 0, Math.PI / 2], segments: 10 }), panelOn(112, 10, 4, m, x, 48, back + 6, { edge: 1 }))
+        g.add(cyl(5, 5, 122, m, [x, 0, back + 70], { rot: [0, 0, Math.PI / 2], segments: 10 }))
         g.add(cyl(55, 55, 108, mat('paper', '#fbfaf6'), [x, 0, back + 70], { rot: [0, 0, Math.PI / 2], segments: 28 }))
         g.add(cyl(20, 20, 109, mat('cardboard', '#b99a72'), [x, 0, back + 70], { rot: [0, 0, Math.PI / 2], segments: 16 }))
       }
@@ -405,7 +569,21 @@ export const bathStool = defineAsset({
       top.position.y = H - 28
       top.castShadow = true
       g.add(top)
-      for (const s of [-1, 1]) g.add(panelOn(24, H - 28, 220, m, s * 150, 0, 0, { edge: 8 }))
+      // The skirt follows the seat's outline, leaning out a little, and stays open at the front and back.
+      for (const s of [-1, 1])
+        g.add(
+          bentPanel(
+            (u, v) => {
+              const a = (u - 0.5) * deg(118) * s
+              const k = 0.93 + 0.07 * (1 - v)
+              return [s * Math.cos(a) * 188 * k, 4 + v * (H - 30), Math.sin(a) * 136 * k * 1.02]
+            },
+            18,
+            4,
+            8,
+            m,
+          ),
+        )
     }
     if (bowl !== 'none') {
       const b = hollowCylinder(150, 110, 6, m, { segments: 36, lip: 8 })

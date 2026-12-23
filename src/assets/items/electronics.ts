@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { mat } from '../../three/materials'
 import { screenMesh } from './computing'
-import { cyl, deg, extrude, group, lathe, merged, panel, panelOn, rbox } from '../kit'
+import { cyl, deg, extrude, group, lathe, merged, panel, panelOn, rbox, roundedRect, tube } from '../kit'
 import { p } from '../params'
-import { hollowBox, hollowCylinder } from '../parts'
+import { hollowBox, hollowCylinder, roundedBody, printedFace } from '../parts'
 import { defineAsset } from '../types'
 
 function screen(w: number, h: number, on: boolean) {
@@ -110,18 +110,53 @@ export const fridge = defineAsset({
     if (open > 0.02) {
       g.add(panelOn(W - 52, mainH, 2, liner, 0, L.mainBottom, -D / 2 + 21))
       for (const y of L.shelves) g.add(panelOn(W - 64, 5, caseD - 60, mat('glass', '#dfeef2', { opacity: 0.4 }), 0, y - 5, -doorT / 2 - 18))
-      g.add(panelOn(W - 70, 2, 8, mat('emissive', '#ffffff', { intensity: 1.2 }), 0, L.mainTop - 30, -D / 2 + 50))
+      g.add(panelOn(W - 70, 2, 8, mat('emissive', '#ffffff', { intensity: 1.2 }), 0, L.mainTop + 3, -D / 2 + 50))
     }
     // Doors: separate panels with 3 mm seams, a recessed vertical grip on the opening side.
     const side = hinge === 'right' ? 1 : -1
     L.doors.forEach(([y0, y1], i) => {
       const leaf = new THREE.Group()
       const h = y1 - y0 - 3
-      leaf.add(panelOn(W - 2, h, doorT, body, 0, 0, doorT / 2, { edge: 6 }))
-      leaf.add(panelOn(16, Math.min(320, h * 0.55), 12, mat('matte', '#cfd2d5'), -side * (W / 2 - 22), i === L.main ? 30 : h - Math.min(320, h * 0.55) - 30, doorT + 1, { edge: 5 }))
+      // The opening edge is cut away in front of a full back plate: a real finger grip, not a stuck-on handle.
+      const gh = Math.min(300, h * 0.5)
+      const gy = i === L.main ? 26 : h - gh - 26
+      const [hw, ex] = [W / 2 - 1, -side]
+      const outline = new THREE.Shape()
+      const pt: [number, number][] = [[-ex * hw, 0], [ex * hw, 0], [ex * hw, gy], [ex * (hw - 24), gy + 12], [ex * (hw - 24), gy + gh - 12], [ex * hw, gy + gh], [ex * hw, h], [-ex * hw, h]]
+      if (ex < 0) pt.reverse()
+      pt.forEach(([x, y], k) => (k ? outline.lineTo(x, y) : outline.moveTo(x, y)))
+      outline.closePath()
+      leaf.add(extrude(outline, doorT - 16, body, [0, 0, 16 + (doorT - 16) / 2], { bevel: 2.5 }))
+      leaf.add(panelOn(W - 8, h - 6, 17, body, 0, 3, 8.5, { edge: 2 }))
+      leaf.add(panelOn(3, gh - 30, 20, mat('matte', '#8f9396'), ex * (hw - 25), gy + 15, 27, { edge: 1 }))
+      // Packing around the back of the door, and hinge pins at its fixed edge.
+      if (i === L.main && open > 0.02) {
+        const rub = mat('rubber', '#c9cccd')
+        for (const s of [-1, 1]) leaf.add(panelOn(12, h - 30, 7, rub, s * (W / 2 - 20), 15, -3, { edge: 2 }), panelOn(W - 52, 12, 7, rub, 0, s < 0 ? 15 : h - 27, -3, { edge: 2 }))
+      }
+      for (const y of [2, h - 14]) leaf.add(cyl(9, 9, 12, mat('metal', '#8e9196'), [-ex * (hw - 3), y + 6, 2], { segments: 12 }))
       if (i === L.main && open > 0.02) {
         // Door pockets on the inside of the main door.
-        for (let k = 0; k < 3; k++) leaf.add(panelOn(W - 90, 70, 60, mat('acrylic', '#e6f0f3', { opacity: 0.5 }), 0, 120 + k * (h - 160) / 3, -30))
+        // Open trays with bottles and cartons standing in them.
+        const clear = mat('acrylic', '#e6f0f3', { opacity: 0.5 })
+        const rows = Math.max(2, Math.round(h / 300))
+        const things: [number, number, string][] = [[34, 210, '#e8efe6'], [30, 190, '#6f4a2a'], [38, 170, '#d8573f'], [32, 200, '#cfe0ea'], [30, 150, '#e6c65a'], [36, 180, '#3f7a55']]
+        for (let k = 0; k < rows; k++) {
+          const y = 60 + (k * (h - 90)) / rows
+          const pw = W - 90
+          leaf.add(panelOn(pw, 5, 74, clear, 0, y, -36, { edge: 1 }), panelOn(pw, 62, 4, clear, 0, y, -72, { edge: 1 }))
+          for (const s of [-1, 1]) leaf.add(panelOn(4, 62, 74, clear, (s * pw) / 2, y, -36, { edge: 1 }))
+          const n = Math.floor(pw / 92)
+          for (let j = 0; j < n; j++) {
+            const [r, bh0, c] = things[(j + k * 2) % things.length]
+            const bh = Math.min(bh0, (h - 90) / rows - 34)
+            const x = -pw / 2 + 48 + j * 88
+            if (j % 3 === 0) {
+              // A carton with a gabled top.
+              leaf.add(panelOn(60, bh - 24, 60, mat('paper', c), x, y + 5, -36, { edge: 1 }), panelOn(60, 26, 8, mat('paper', c), x, y + bh - 22, -36, { edge: 1 }))
+            } else leaf.add(lathe([[0, 0], [r - 3, 0], [r, 4], [r, bh * 0.62], [13, bh * 0.82], [13, bh - 16], [15, bh - 16], [15, bh], [0, bh]], mat('gloss', c, { roughness: 0.25 }), [x, y + 5, -36], { segments: 18 }))
+          }
+        }
       }
       if (i === L.doors.length - 1 && magnets) {
         leaf.add(panelOn(140, 180, 3, mat('paper', '#fff8e6'), side * 60, h * 0.4, doorT + 1))
@@ -178,127 +213,210 @@ export const washer = defineAsset({
     const g = group()
     const base = pan ? 90 : 0
     if (pan) {
-      g.add(panelOn(640, 80, 640, mat('plastic', '#eeeeee', { roughness: 0.4 }), 0, 0, 0, { edge: 18 }))
-      g.add(panelOn(570, 4, 570, mat('plastic', '#d8d8d8'), 0, 80, 0))
-      g.add(cyl(40, 40, 3, mat('matte', '#5a5a5a'), [200, 82, 200], { segments: 20 })) // drain
+      // Waterproof pan: a shallow tray with a rim, raised pads under the feet and the drain in a corner.
+      const pm = mat('plastic', '#eeeeee', { roughness: 0.4 })
+      g.add(panelOn(640, 20, 640, pm, 0, 0, 0, { edge: 6 }))
+      for (const s of [-1, 1]) g.add(panelOn(640, 62, 18, pm, 0, 0, s * 311, { edge: 6 }), panelOn(18, 62, 640, pm, s * 311, 0, 0, { edge: 6 }))
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(panelOn(110, base - 18, 110, pm, sx * 250, 18, sz * 250, { edge: 10 }))
+      g.add(cyl(48, 52, 14, mat('plastic', '#c9cccd'), [120, 26, 250], { segments: 28 }), cyl(34, 34, 3, mat('matte', '#5a5a5a'), [120, 34, 250], { segments: 24 }))
     }
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(cyl(18, 22, 12, mat('rubber', '#2a2a2a'), [sx * 250, base + 6, sz * 250], { segments: 12 }))
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(cyl(20, 24, 24, mat('rubber', '#2a2a2a'), [sx * 235, base + 12, sz * 235], { segments: 14 }))
     const y0 = base + 12
+    const inkOn = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+      ctx.fillStyle = '#15171a'
+      ctx.fillRect(0, 0, w, h)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+    }
+    /** A solid of constant section across the machine: `pts` are (z, y) corners. */
+    const across = (w: number, pts: [number, number][], m: THREE.Material, bevel: number) => {
+      const s = new THREE.Shape()
+      pts.forEach(([z, y], k) => (k ? s.lineTo(-z, y) : s.moveTo(-z, y)))
+      s.closePath()
+      return extrude(s, w, m, [0, 0, 0], { rot: [0, Math.PI / 2, 0], bevel })
+    }
     if (kind === 'vertical') {
       const W = 565
-      const H = 950
-      const D = 560
-      // Cabinet open at the top; a deck with a round opening over the tub (seen when the lid is up).
-      const cab = hollowBox(W, H - 32, D, 14, body, { open: 'top', edge: 14 })
-      cab.position.y = y0
-      g.add(cab)
-      const deck = new THREE.Shape()
-      deck.moveTo(-W / 2, -D / 2)
-      deck.lineTo(W / 2, -D / 2)
-      deck.lineTo(W / 2, D / 2)
-      deck.lineTo(-W / 2, D / 2)
-      deck.lineTo(-W / 2, -D / 2)
+      const H = 930
+      const D = 570
+      const y1 = y0 + H
+      // Cabinet with rounded corners, open at the top.
+      g.add(roundedBody(W, D, 44, [[0, 0], [0, 0], [0, H * 0.5], [0, H - 24], [14, H - 24], [14, H * 0.5], [14, 9], [40, 8]], body).translateY(y0), panelOn(W - 60, 10, D - 60, body, 0, y0 + 3, 0, { edge: 2 }))
+      g.add(roundedBody(W + 1.5, D + 1.5, 44, [[1.4, 58], [0, 58], [0, 61], [1.4, 61]], mat('matte', '#b4b6b5')).translateY(y0))
+      // The top: one moulded cover with a round opening over the tub.
+      const cover = roundedRect(W + 6, D + 6, 46)
       const hole = new THREE.Path()
-      hole.absarc(0, -50, 215, 0, Math.PI * 2, false)
-      deck.holes.push(hole)
-      g.add(extrude(deck, 20, body, [0, y0 + H - 22, 0], { rot: [Math.PI / 2, 0, 0], bevel: 3 }))
-      // Tub: stainless, with a pulsator at the bottom.
-      const tub = hollowCylinder(210, H - 260, 3, mat('stainless', '#c9ccd0'), { lip: 8 })
-      tub.position.set(0, y0 + 210, 50)
-      g.add(tub)
-      g.add(lathe([[0, 0], [150, 0], [120, 30], [40, 45], [0, 50]], mat('plastic', '#e9eaea', { roughness: 0.4 }), [0, y0 + 213, 50], { segments: 36 }))
-      g.add(panelOn(W - 30, 3, 2, mat('matte', '#c8c9c7'), 0, y0 + 60, D / 2 + 0.5)) // kick seam
-      // Top: control strip at the back, lid with a smoked window, hinged at the back.
-      g.add(panelOn(W - 10, 60, 140, trim, 0, y0 + H - 12, -D / 2 + 75, { edge: 12 }))
-      const ui = panel(260, 50, 6, dark, [0, 0, 0], { edge: 3 })
-      ui.position.set(0, y0 + H + 22, -D / 2 + 146)
-      ui.rotation.x = deg(-35)
+      hole.absarc(0, -14, 172, 0, Math.PI * 2, false)
+      cover.holes.push(hole)
+      g.add(extrude(cover, 40, body, [0, y1 - 20, 0], { rot: [-Math.PI / 2, 0, 0], bevel: 7 }))
+      const tz = 14
+      const steel = mat('stainless', '#c9ccd0')
+      const depth = H - 300
+      g.add(hollowCylinder(196, depth, 3, steel, { segments: 56 }).translateY(y1 - 38 - depth).translateZ(tz))
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(186, 13, 10, 56), mat('plastic', '#e3e5e4', { roughness: 0.35 }))
+      ring.rotation.x = Math.PI / 2
+      ring.position.set(0, y1 - 42, tz)
+      g.add(ring)
+      // Pulsator with four blades, and drain holes up the wall of the tub.
+      const pul = mat('plastic', '#dfe2e3', { roughness: 0.4 })
+      const py = y1 - 36 - depth
+      g.add(lathe([[0, 0], [160, 0], [150, 14], [60, 20], [40, 38], [0, 42]], pul, [0, py, tz], { segments: 40 }))
+      for (let k = 0; k < 4; k++) {
+        const fin = panel(112, 26, 16, pul, [0, 0, 0], { edge: 6 })
+        fin.position.set(Math.cos((k * Math.PI) / 2) * 84, py + 22, tz + Math.sin((k * Math.PI) / 2) * 84)
+        fin.rotation.y = -(k * Math.PI) / 2
+        g.add(fin)
+      }
+      const dots: THREE.Mesh[] = []
+      const hm = mat('matte', '#55595c')
+      for (let r = 0; r < 5; r++) for (let k = 0; k < 28; k++) {
+        const a = ((k + (r % 2) / 2) / 28) * Math.PI * 2
+        dots.push(cyl(4, 4, 1.4, hm, [Math.cos(a) * 192.8, y1 - 110 - r * 60, tz + Math.sin(a) * 192.8], { rot: [Math.PI / 2, 0, Math.PI / 2 - a], segments: 6 }))
+      }
+      g.add(merged(dots, hm, { castShadow: false }))
+      // Raised housing at the back with the water inlet, sloping control panel at the front.
+      g.add(across(W - 8, [[-D / 2 + 6, -8], [-D / 2 + 6, 62], [-D / 2 + 20, 74], [-D / 2 + 86, 70], [-D / 2 + 108, 44], [-D / 2 + 112, -8]], body, 6).translateY(y1))
+      g.add(cyl(15, 17, 26, trim, [W / 2 - 90, y1 + 82, -D / 2 + 50], { segments: 20 }), cyl(11, 11, 16, mat('plastic', '#4f7fc4'), [W / 2 - 90, y1 + 98, -D / 2 + 50], { segments: 16 }))
+      g.add(across(W - 8, [[D / 2 - 92, -6], [D / 2 - 92, 20], [D / 2 - 84, 23], [D / 2 - 8, 7], [D / 2 - 2, -1], [D / 2 - 2, -14]], trim, 3).translateY(y1))
+      const ui = printedFace('washer-top', W - 70, 58, (ctx, w, h) => {
+        inkOn(ctx, w, h)
+        ctx.fillStyle = '#8fe8d0'
+        ctx.font = `bold ${h * 0.5}px monospace`
+        ctx.fillText('0:42', w * 0.5, h * 0.42)
+        ctx.font = `${h * 0.2}px sans-serif`
+        const names = ['入', '切', '水量', '洗い', 'すすぎ', '脱水', 'コース', 'スタート']
+        names.forEach((t, i) => {
+          const x = w * (i < 4 ? 0.06 + i * 0.1 : 0.64 + (i - 4) * 0.1)
+          ctx.strokeStyle = i === 7 ? '#ef8f62' : '#8b9096'
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.ellipse(x, h * 0.36, w * 0.034, h * 0.2, 0, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.fillStyle = '#d9dcdf'
+          ctx.fillText(t, x, h * 0.78)
+        })
+        ctx.fillStyle = '#9aa0a6'
+        ctx.fillText('標準  ・  おいそぎ  ・  毛布', w * 0.5, h * 0.82)
+      })
+      const tilt = Math.atan2(16, 76)
+      ui.position.set(0, y1 + 15 + 3.6, D / 2 - 45)
+      ui.rotation.x = -Math.PI / 2 + tilt
       g.add(ui)
-      g.add(panel(90, 22, 1, mat('emissive', '#7fd6a8', { intensity: 0.7 }), [-60, y0 + H + 24, -D / 2 + 150]))
-      for (let k = 0; k < 4; k++) g.add(cyl(8, 8, 3, mat('plastic', '#d9dcdf'), [30 + k * 28, y0 + H + 22, -D / 2 + 150], { rot: [Math.PI / 2 - deg(35), 0, 0], segments: 12 }))
-      const lid = new THREE.Group()
-      lid.add(panelOn(W - 30, 18, D - 170, body, 0, 0, (D - 170) / 2, { edge: 8 }))
-      lid.add(panelOn(W - 170, 3, D - 300, mat('glass', '#5d6a74', { opacity: 0.75 }), 0, 17, (D - 170) / 2 + 10, { edge: 20 }))
-      lid.add(panelOn(140, 10, 30, trim, 0, 10, D - 190, { edge: 4 }))
-      lid.position.set(0, y0 + H - 12, -D / 2 + 150)
-      lid.rotation.x = open ? -deg(80) : 0
-      g.add(lid)
+      // Lid: two leaves that fold up together, with smoked windows.
+      const ly0 = -D / 2 + 114
+      const lz = D / 2 - 94 - ly0
+      const leafOf = (len: number, grip: boolean) => {
+        const L = new THREE.Group()
+        const s = roundedRect(W - 34, len - 2, 14)
+        s.holes.push(roundedRect(W - 110, len - 54, 16))
+        L.add(extrude(s, 16, body, [0, 0, len / 2], { rot: [-Math.PI / 2, 0, 0], bevel: 3 }))
+        L.add(panel(W - 104, 5, len - 48, mat('glass', '#4a565f', { opacity: 0.62 }), [0, 1, len / 2], { edge: 1 }))
+        if (grip) L.add(panel(150, 9, 16, trim, [0, 9, len - 14], { edge: 4 }))
+        return L
+      }
+      const back = leafOf(lz / 2, false)
+      const fore = leafOf(lz / 2, true)
+      fore.position.z = lz / 2
+      fore.rotation.x = open ? deg(158) : 0
+      back.add(fore)
+      back.add(cyl(6, 6, W - 60, trim, [0, -2, 0], { rot: [0, 0, Math.PI / 2], segments: 12 }))
+      back.position.set(0, y1 + 9, ly0)
+      back.rotation.x = open ? -deg(84) : 0
+      g.add(back)
       return g
     }
-    // Drum washer: a front panel slightly proud of the cabinet, a slanted control strip on top.
+    // Drum washer: a cabinet with a moulded hood whose front slopes back for the controls, and a big round door.
     const W = 600
-    const H = 1008
+    const H = 1020 - 12
     const D = 620
-    // Cabinet open at the front, closed by a front panel with a round opening into the drum.
-    const cab = hollowBox(W, H, D - 20, 14, body, { edge: 10 })
-    cab.position.set(0, y0, -10)
-    g.add(cab)
-    const frontH = H - 150
-    const dyLocal = (H - 150) * 0.52
-    const front = new THREE.Shape()
-    front.moveTo(-(W - 6) / 2, 0)
-    front.lineTo((W - 6) / 2, 0)
-    front.lineTo((W - 6) / 2, frontH)
-    front.lineTo(-(W - 6) / 2, frontH)
-    front.lineTo(-(W - 6) / 2, 0)
+    const hood = 128
+    g.add(hollowBox(W, H - hood + 4, D - 24, 14, body, { edge: 8 }).translateY(y0).translateZ(-12))
+    const yh = y0 + H - hood
+    const [zb, zf] = [-D / 2, D / 2 - 6]
+    g.add(across(W, [[zb, 0], [zb, hood], [250, hood], [zf - 4, 26], [zf, 14], [zf, 0]], body, 5).translateY(yh))
+    // Front plate with a round opening into the drum.
+    const frontH = H - hood - 14
+    const dyLocal = frontH * 0.56
+    const front = roundedRect(W - 4, frontH, 18)
     const port = new THREE.Path()
-    port.absarc(0, dyLocal, 172, 0, Math.PI * 2, false)
+    port.absarc(0, dyLocal - frontH / 2, 176, 0, Math.PI * 2, false)
     front.holes.push(port)
-    g.add(extrude(front, 14, body, [0, y0 + 20, D / 2 - 11], { bevel: 3 }))
-    g.add(panelOn(W - 20, 4, 2, mat('matte', '#1d1a18'), 0, y0 + H - 132, D / 2 - 18.5)) // seam under the controls
-    // Control strip: angled, with a display, a chrome dial and buttons.
-    const strip = new THREE.Group()
-    strip.add(panelOn(W - 6, 120, 30, trim, 0, 0, 0, { edge: 6 }))
-    strip.add(panelOn(200, 56, 2, dark, -40, 34, 30, { edge: 3 }))
-    strip.add(panel(170, 30, 1, mat('emissive', '#9fe6ff', { intensity: 0.8 }), [-40, 62, 32.2]))
-    strip.add(cyl(40, 42, 22, chrome, [160, 60, 33], { rot: [Math.PI / 2, 0, 0], segments: 40 }))
-    strip.add(cyl(30, 30, 24, mat('plastic', '#2b2b2e', { roughness: 0.3 }), [160, 60, 35], { rot: [Math.PI / 2, 0, 0], segments: 32 }))
-    for (let k = 0; k < 4; k++) strip.add(panel(34, 14, 6, mat('plastic', '#b9bcc0'), [-110 + k * 40, 18, 31], { edge: 3 }))
-    // Detergent drawer at the top left.
-    strip.add(panelOn(120, 80, 4, trim, -225, 20, 31, { edge: 3 }))
-    strip.add(panelOn(60, 8, 3, mat('matte', '#1d1a18'), -225, 84, 32))
-    strip.position.set(0, y0 + H - 125, D / 2 - 28)
-    g.add(strip)
-    // Door: chrome ring, dark gasket, domed glass, the drum behind it. Hinged on the left.
-    const dy = y0 + 20 + (H - 150) * 0.52
+    g.add(extrude(front, 26, body, [0, y0 + 12 + frontH / 2, D / 2 - 19], { bevel: 8 }))
+    // The controls, laid on the slope: a black glass panel with the display, a detergent drawer, the power dial.
+    const slope = new THREE.Group()
+    const [az, ay, bz, by] = [250, hood, zf - 4, 26]
+    slope.position.set(0, yh + (ay + by) / 2, (az + bz) / 2)
+    slope.rotation.x = -Math.atan2(bz - az, ay - by)
+    const face = printedFace('washer-drum', 372, 84, (ctx, w, h) => {
+      inkOn(ctx, w, h)
+      ctx.fillStyle = '#bfe8ff'
+      ctx.font = `bold ${h * 0.44}px monospace`
+      ctx.fillText('1:58', w * 0.5, h * 0.36)
+      ctx.font = `${h * 0.14}px sans-serif`
+      ctx.fillText('標準コース ・ 洗濯〜乾燥', w * 0.5, h * 0.74)
+      ctx.fillStyle = '#d9dcdf'
+      ;[['洗濯', 0.08], ['乾燥', 0.2], ['予約', 0.8], ['スタート', 0.92]].forEach(([t, x], i) => {
+        ctx.strokeStyle = i === 3 ? '#ef8f62' : '#8b9096'
+        ctx.lineWidth = 2.5
+        ctx.beginPath()
+        ctx.arc(w * (x as number), h * 0.38, h * 0.17, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.fillText(t as string, w * (x as number), h * 0.78)
+      })
+    })
+    slope.add(panel(380, 90, 5, mat('gloss', '#101114', { roughness: 0.15 }), [34, 0, 3], { edge: 2 }))
+    face.position.set(34, 0, 5.8)
+    slope.add(face)
+    slope.add(panel(108, 88, 6, trim, [-228, 0, 3], { edge: 2.5 }), panel(64, 12, 3, mat('matte', '#3a3b3e'), [-228, -28, 5.4], { edge: 1.2 }))
+    slope.add(cyl(24, 25, 14, chrome, [260, 0, 8], { rot: [Math.PI / 2, 0, 0], segments: 36 }), cyl(17, 17, 3, dark, [260, 0, 15], { rot: [Math.PI / 2, 0, 0], segments: 28 }))
+    g.add(slope)
+    // Door: a wide moulded ring, a chrome bead and a dark bowl of glass that bulges into the drum. Hinged on the left.
+    const dy = y0 + 12 + dyLocal
     const door = new THREE.Group()
-    door.add(new THREE.Mesh(new THREE.TorusGeometry(200, 22, 18, 64), chrome))
-    door.add(cyl(196, 196, 26, mat('plastic', '#2b2c2f', { roughness: 0.4 }), [0, 0, -6], { rot: [Math.PI / 2, 0, 0], segments: 64 }))
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(320, 48, 16, 0, Math.PI * 2, 0, 0.62), mat('glass', '#7f98a8', { opacity: 0.35 }))
-    dome.rotation.x = Math.PI / 2
-    dome.position.z = -270
-    door.add(dome)
-    door.add(panelOn(30, 70, 20, trim, 210, -35, 10, { edge: 6 })) // handle
+    const face0: { rot: [number, number, number]; segments: number } = { rot: [Math.PI / 2, 0, 0], segments: 64 }
+    door.add(lathe([[168, 0], [228, 0], [236, 8], [236, 20], [226, 34], [204, 42], [184, 40], [172, 30], [168, 18], [168, 0]], color === '#2f2f31' ? trim : mat('plastic', '#cfd2d3', { roughness: 0.32 }), [0, 0, 0], face0))
+    door.add(new THREE.Mesh(new THREE.TorusGeometry(178, 5, 10, 64), chrome).translateZ(37))
+    door.add(lathe([[176, 26], [150, 36], [100, 44], [50, 48], [0.5, 49]], mat('glass', '#232a30', { opacity: 0.72 }), [0, 0, 0], face0))
+    if (open) door.add(lathe([[0.5, -96], [70, -92], [120, -74], [150, -34], [166, 2]], mat('glass', '#9fb3bf', { opacity: 0.4 }), [0, 0, 0], face0))
+    // Handle: a grip across a hollow at the right of the ring.
+    const grip: [number, number, number][] = []
+    for (let k = 0; k <= 8; k++) {
+      const a = deg(-24 + k * 6)
+      grip.push([Math.cos(a) * 212, Math.sin(a) * 212, 38 + 15 * Math.sin((k / 8) * Math.PI)])
+    }
+    door.add(tube(grip, 9, dark, { segments: 30, tension: 0.5 }))
+    for (const s of [-1, 1]) door.add(panel(26, 46, 22, trim, [-232, s * 62, 6], { edge: 5 }))
     door.children.forEach((c) => (c.castShadow = true))
     const doorPivot = new THREE.Group()
-    doorPivot.position.set(-200, dy, D / 2 + 10)
-    door.position.x = 200
-    doorPivot.rotation.y = open ? -deg(100) : 0
+    doorPivot.position.set(-240, dy, D / 2 - 7)
+    door.position.x = 240
+    doorPivot.rotation.y = open ? -deg(105) : 0
     doorPivot.add(door)
     g.add(doorPivot)
-    // Gasket and the drum: a stainless tub opening towards the door, with holes and lifters.
-    g.add(new THREE.Mesh(new THREE.TorusGeometry(175, 14, 10, 48), mat('rubber', '#3a3b3e')).translateY(dy).translateZ(D / 2 - 4))
+    // Grey bellows around the opening, then the drum: stainless, with holes and lifters.
     const drumDepth = 380
-    const drum = hollowCylinder(165, drumDepth, 3, mat('stainless', '#b9bcc0'), { segments: 56 })
+    const zd = D / 2 - 40 - drumDepth
+    g.add(lathe([[178, 8], [182, -6], [164, -14], [172, -24], [160, -34], [166, -42]], mat('rubber', '#6a6e71', { side: THREE.DoubleSide }), [0, dy, D / 2 - 16], { rot: [Math.PI / 2, 0, 0], segments: 56 }))
+    const drum = hollowCylinder(172, drumDepth, 3, mat('stainless', '#b9bcc0'), { segments: 56 })
     drum.rotation.x = Math.PI / 2
-    drum.position.set(0, dy, D / 2 - 14 - drumDepth)
+    drum.position.set(0, dy, zd)
     g.add(drum)
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2 + 0.3
-      const lifter = panel(30, 26, drumDepth - 40, mat('plastic', '#d9dcdf'), [0, 0, 0], { edge: 8 })
-      lifter.position.set(Math.cos(a) * 150, dy + Math.sin(a) * 150, D / 2 - 14 - drumDepth / 2)
+      const lifter = panel(34, 30, drumDepth - 40, mat('plastic', '#d9dcdf'), [0, 0, 0], { edge: 8 })
+      lifter.position.set(Math.cos(a) * 156, dy + Math.sin(a) * 156, zd + drumDepth / 2)
       lifter.rotation.z = a + Math.PI / 2
       g.add(lifter)
     }
     const holes: THREE.Mesh[] = []
+    const hm = mat('matte', '#1a1a1a')
     for (let r = 30; r < 160; r += 26) {
       const n = Math.round((2 * Math.PI * r) / 26)
-      for (let k = 0; k < n; k++) holes.push(cyl(3.5, 3.5, 1, mat('matte', '#1a1a1a'), [Math.cos((k / n) * Math.PI * 2) * r, dy + Math.sin((k / n) * Math.PI * 2) * r, D / 2 - 14 - drumDepth + 3.6], { rot: [Math.PI / 2, 0, 0], segments: 6 }))
+      for (let k = 0; k < n; k++) holes.push(cyl(3.5, 3.5, 1, hm, [Math.cos((k / n) * Math.PI * 2) * r, dy + Math.sin((k / n) * Math.PI * 2) * r, zd + 3.6], { rot: [Math.PI / 2, 0, 0], segments: 6 }))
     }
-    g.add(merged(holes, mat('matte', '#1a1a1a'), { castShadow: false }))
-    // Service flap at the bottom left.
-    g.add(panelOn(140, 90, 4, body, -W / 2 + 100, y0 + 40, D / 2 - 9, { edge: 3 }))
-    g.add(panelOn(146, 2, 2, mat('matte', '#1d1a18'), -W / 2 + 100, y0 + 132, D / 2 - 9))
+    g.add(merged(holes, hm, { castShadow: false }))
+    // Drain-filter flap at the bottom right, with a finger notch; the seam of the plinth.
+    g.add(panel(150, 86, 5, trim, [W / 2 - 120, y0 + 84, D / 2 - 5], { edge: 2 }), panel(44, 9, 3, mat('matte', '#3a3b3e'), [W / 2 - 120, y0 + 116, D / 2 - 2.6], { edge: 1.2 }))
     return g
   },
 })
@@ -324,7 +442,6 @@ export const aircon = defineAsset({
     // Chassis with eased edges, a separate flat front panel (seam around it), and the top intake.
     g.add(panelOn(W, H, D - 30, body, 0, 0, -15, { edge: 12 }))
     g.add(panelOn(W - 6, H - 80, 22, body, 0, 70, D / 2 - 22, { edge: 8 }))
-    g.add(panelOn(W - 30, 2, 2, mat('matte', '#1d1a18'), 0, 68, D / 2 - 10, { edge: 0 }))
     const slats: THREE.Mesh[] = []
     for (let k = 0; k < 14; k++) slats.push(panel(W - 60, 3, 6, dark, [0, H - 1, -D / 2 + 30 + k * 11], { edge: 0 }))
     g.add(merged(slats, dark, { castShadow: false }))
@@ -338,9 +455,9 @@ export const aircon = defineAsset({
     flap.rotation.x = deg(28)
     g.add(flap)
     // Display window with a small temperature readout and the status LED.
-    g.add(panelOn(70, 18, 2, mat('plastic', '#1f2124', { roughness: 0.2 }), W / 2 - 90, 92, D / 2, { edge: 2 }))
-    g.add(cyl(4, 4, 2, mat('emissive', '#7fe0a8', { intensity: 3 }), [W / 2 - 66, 101, D / 2 + 2], { rot: [Math.PI / 2, 0, 0], segments: 12 }))
-    g.add(panelOn(60, 2, 1, mat('matte', '#b9bcc0'), -W / 2 + 70, H - 40, D / 2 + 0.2, { edge: 0 }))
+    g.add(panelOn(70, 18, 2, mat('plastic', '#1f2124', { roughness: 0.2 }), W / 2 - 90, 92, D / 2 - 10.5, { edge: 1 }))
+    g.add(cyl(4, 4, 2, mat('emissive', '#7fe0a8', { intensity: 3 }), [W / 2 - 66, 101, D / 2 - 9], { rot: [Math.PI / 2, 0, 0], segments: 12 }))
+    g.add(panelOn(60, 2, 1, mat('matte', '#b9bcc0'), -W / 2 + 70, H - 40, D / 2 - 10.6, { edge: 0 }))
     return g
   },
 })

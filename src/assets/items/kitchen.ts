@@ -77,7 +77,9 @@ export const miniKitchen = defineAsset({
     // Faucet
     g.add(cyl(18, 22, 40, steel, [sinkX, H + 20, -D / 2 + 70]))
     g.add(tube([[sinkX, H + 30, -D / 2 + 70], [sinkX, H + 260, -D / 2 + 80], [sinkX, H + 280, -D / 2 + 180], [sinkX, H + 200, -D / 2 + 230]], 12, steel))
-    g.add(panelOn(20, 20, 90, steel, sinkX + 40, H + 30, -D / 2 + 80))
+    // Lever on a short stub beside the riser.
+    g.add(cyl(9, 9, 36, steel, [sinkX + 28, H + 28, -D / 2 + 70], { rot: [0, 0, Math.PI / 2], segments: 14 }), cyl(14, 14, 12, steel, [sinkX + 46, H + 28, -D / 2 + 70], { rot: [0, 0, Math.PI / 2], segments: 18 }))
+    g.add(tube([[sinkX + 46, H + 34, -D / 2 + 70], [sinkX + 48, H + 58, -D / 2 + 92], [sinkX + 48, H + 70, -D / 2 + 124]], 5, steel, { segments: 12, tension: 0.4 }))
 
     // Stove
     if (stove === 'ih1' || stove === 'ih2') {
@@ -185,7 +187,7 @@ export const dishRack = defineAsset({
     const y0 = trayH + 18
     const H = 120
     // Feet, floor grid, rims and uprights of the basket.
-    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) bar([x * (W / 2 - 15), trayH, z * (D / 2 - 15)], [x * (W / 2 - 15), y0, z * (D / 2 - 15)], 3)
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) bar([(x * W) / 2, tray ? 2 : 0, (z * D) / 2], [(x * W) / 2, y0, (z * D) / 2], 3)
     for (let x = -W / 2; x <= W / 2 + 0.1; x += W / Math.round(W / 22)) bar([x, y0, -D / 2], [x, y0, D / 2])
     for (const z of [-D / 2, -D / 6, D / 6, D / 2]) bar([-W / 2, y0, z], [W / 2, y0, z])
     for (const y of [y0 + H * 0.5, y0 + H]) {
@@ -207,8 +209,9 @@ export const dishRack = defineAsset({
     if (tiers >= 2) {
       // Upper rack on four posts for cups and small bowls.
       const y1 = y0 + H + 110
-      for (const x of [-W / 2, W / 2]) for (const z of [-D / 2, D / 2]) bar([x, y0 + H, z], [x, y1, z], 3)
+      for (const x of [-W / 2, W / 2]) for (const z of [-D / 2, D / 2]) bar([x, y0 + H, z], [x, y1 + 25, z], 3)
       for (let x = -W / 2; x <= W / 2 + 0.1; x += W / Math.round(W / 25)) bar([x, y1, -D / 2], [x, y1, D / 2])
+      for (const z of [-D / 2, 0, D / 2]) bar([-W / 2, y1, z], [W / 2, y1, z], 2.5)
       for (const z of [-D / 2, D / 2]) bar([-W / 2, y1 + 25, z], [W / 2, y1 + 25, z], 2.5)
       for (const x of [-W / 2, W / 2]) bar([x, y1 + 25, -D / 2], [x, y1 + 25, D / 2], 2.5)
       top = y1

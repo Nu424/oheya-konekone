@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { mat } from '../three/materials'
-import { boxOn, cyl, deg, group, lathe, panel, panelOn, tube } from './kit'
+import { drawnTexture } from '../three/textures'
+import { printedMat, mat } from '../three/materials'
+import { boxOn, cyl, deg, group, lathe, panel, panelOn, tube, loft, extrude, roundedRect } from './kit'
 
 /**
  * Furniture parts shared by asset builders: handles, doors, drawers, feet and casters.
@@ -194,7 +195,8 @@ export function slidingDoors(w: number, h: number, o: FrontOpts & { open?: numbe
 
 /** A levelling foot: a small dark disc under furniture. Origin: floor contact point. */
 export function adjuster(h = 10, r = 14) {
-  return cyl(r, r, h, mat('rubber', '#2a2a2a'), [0, h / 2, 0], { segments: 16 })
+  // In a group, so callers can set its position without losing the lift.
+  return group(cyl(r, r, h, mat('rubber', '#2a2a2a'), [0, h / 2, 0], { segments: 16 }))
 }
 
 /**
@@ -286,4 +288,69 @@ export function hollowCylinder(r: number, depth: number, wall: number, material:
     [0, wall],
   ]
   return lathe(pts, material, [0, 0, 0], { segments: o.segments ?? 48 })
+}
+
+/**
+ * A body with rounded corners in plan, lofted through a profile of `[inset, y]` steps from the bottom outwards, up and
+ * (for a well) back down inside. A step repeated twice keeps its edge crisp. `r` is the corner radius at inset 0.
+ */
+export function roundedBody(w: number, d: number, r: number, profile: [number, number][], material: THREE.Material) {
+  const m = loft(
+    (t) => {
+      const [inset, y] = profile[Math.round(t * (profile.length - 1))]
+      return { hw: Math.max(1, w / 2 - inset), hd: Math.max(1, d / 2 - inset), r: Math.max(0.4, Math.min(r, r - inset * 0.6)), y }
+    },
+    material,
+    { rings: profile.length - 1, perSide: 4, cornerSegs: 7 },
+  )
+  // An end that comes down to a sliver is a closed end: pull it shut.
+  const pos = m.geometry.attributes.position as THREE.BufferAttribute
+  const lean = w < d ? 0 : 1
+  for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getComponent(i, lean * 2)) <= 1.001) pos.setComponent(i, lean * 2, 0)
+  return m
+}
+
+/**
+ * A moulded basin set into a flat rim (a bathtub, a washbasin): the rim with its rounded opening, and the bowl below,
+ * its walls leaning in and turning into the floor. Origin: the rim's top, centred on the W × L outline.
+ * `slope` leans the +X end out further (a backrest); `oz` shifts the bowl towards +Z.
+ */
+export function mouldedBasin(o: { l: number; w: number; hl: number; hw: number; oz?: number; depth: number; r: number; slope?: number; taper?: number; rim?: number }, material: THREE.Material, inner: THREE.Material) {
+  const g = new THREE.Group()
+  const rim = o.rim ?? 34
+  const oz = o.oz ?? 0
+  const top = roundedRect(o.l, o.w, Math.min(26, o.r))
+  const hole = roundedRect(o.hl * 2, o.hw * 2, o.r)
+  // The outline is drawn in XY and laid down with +Y towards -Z.
+  const path = new THREE.Path(hole.getPoints(10).map((q) => new THREE.Vector2(q.x, q.y - oz)))
+  top.holes.push(path)
+  g.add(extrude(top, rim, material, [0, -rim / 2, 0], { rot: [-Math.PI / 2, 0, 0], bevel: 7 }))
+  const taper = o.taper ?? 40
+  const slope = o.slope ?? 0
+  const fillet = Math.min(70, o.depth * 0.3)
+  const steps: [number, number][] = [[-9, -9], [-4, -18]]
+  for (let k = 0; k <= 5; k++) steps.push([(taper * k) / 5, -18 - ((o.depth - fillet - 18) * k) / 5])
+  for (let k = 1; k <= 6; k++) {
+    const a = (k / 6) * (Math.PI / 2)
+    steps.push([taper + fillet * (1 - Math.cos(a)), -(o.depth - fillet) - fillet * Math.sin(a)])
+  }
+  steps.push([Math.min(o.hl, o.hw) - 0.5, -o.depth - 2])
+  const bowl = roundedBody(o.hl * 2, o.hw * 2, o.r, steps, inner)
+  const pos = bowl.geometry.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    if (x > 0) pos.setX(i, x - slope * Math.min(1, -pos.getY(i) / o.depth) * (x / o.hl))
+  }
+  bowl.geometry.computeVertexNormals()
+  bowl.position.z = oz
+  g.add(bowl)
+  return g
+}
+
+/** A flat printed face (a control panel, a label), facing +Z. `key` names the picture; draw it in a w × h canvas. */
+export function printedFace(key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, o: { kind?: 'paper' | 'gloss' | 'screen'; px?: number } = {}) {
+  const k = o.px ?? 512 / Math.max(w, h)
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), printedMat(`face-${key}`, drawnTexture(`face-${key}`, Math.round(w * k), Math.round(h * k), draw), o.kind ?? 'gloss'))
+  m.receiveShadow = true
+  return m
 }

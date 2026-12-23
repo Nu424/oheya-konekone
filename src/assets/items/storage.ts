@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import { mat, SWATCHES } from '../../three/materials'
 import { rng } from '../../three/textures'
-import { boxOn, cyl, deg, group, merged, panelOn, rbox } from '../kit'
+import { boxOn, cyl, deg, group, merged, panelOn, rbox, tube } from '../kit'
 import { p } from '../params'
-import { garment } from '../soft'
-import { adjuster, caster, HANDLE_LABELS, type HandleKind } from '../parts'
+import { garment, hungCloth, sock, upholstered, type GarmentKind } from '../soft'
+import { adjuster, caster, HANDLE_LABELS, type HandleKind, rod } from '../parts'
 import {
   BASE_LABELS,
   buildStorage,
@@ -334,8 +334,8 @@ export const metalRack = defineAsset({
       // Push handle on the right side, just under the pole tops.
       const hx = W / 2 + 55
       const hy = poleTop - 30
-      for (const z of [-D / 4, D / 4]) wires.push(cyl(5, 5, 55, metal, [W / 2 + 27, hy, z], { rot: [0, 0, Math.PI / 2], segments: 8 }))
-      wires.push(cyl(9, 9, D / 2 + 30, metal, [hx, hy, 0], { rot: [Math.PI / 2, 0, 0], segments: 12 }))
+      for (const z of [-D / 2 + r, D / 2 - r]) wires.push(cyl(5, 5, 55, metal, [W / 2 + 27, hy, z], { rot: [0, 0, Math.PI / 2], segments: 8 }))
+      wires.push(cyl(9, 9, D - r * 2 + 30, metal, [hx, hy, 0], { rot: [Math.PI / 2, 0, 0], segments: 12 }))
     }
     g.add(merged(poles, metal), merged(wires, metal), merged(grooves, metal, { castShadow: false }))
     return g
@@ -347,62 +347,71 @@ const LAUNDRY_KINDS = { clothes: '服（ハンガー）', laundry: '洗濯物（
 type LaundryKind = keyof typeof LAUNDRY_KINDS
 
 /**
- * Things hanging from a horizontal rail at `railY` (mm), spread over `usable` mm along X: coats and
- * shirts on hangers, or drying laundry (T-shirts, towels folded over the rail, a pinch hanger with socks).
+ * Things hanging from a horizontal rail at `railY` (mm), spread over `usable` mm along X: a wardrobe on hangers, or
+ * drying laundry (T-shirts, towels over the rail, a pinch hanger with socks). `r` is the rail's radius.
  * Shared by the hanger rack (and its indoor drying preset) and the ceiling drying pole.
  */
-function hangOnRail(usable: number, railY: number, n: number, kind: LaundryKind, seed: number) {
+function hangOnRail(usable: number, railY: number, n: number, kind: LaundryKind, seed: number, r: number) {
   const g = new THREE.Group()
   const rr = rng(n * 17 + seed)
   const hook = mat('metal', '#c9ccd0')
+  const hanger = kind === 'clothes' ? mat('wood', '#b8875a') : mat('plastic', '#e9ecef')
+  const buttons = mat('plastic', '#efe9df')
+  const wardrobe: (GarmentKind | 'trousers')[] = ['shirt', 'coat', 'long', 'trousers', 'hoodie', 'shirt', 'tee', 'coat', 'trousers']
+  let color = Math.floor(rr() * CLOTHES.length)
   for (let i = 0; i < n; i++) {
-    const x = n === 1 ? 0 : -usable / 2 + (usable / (n - 1)) * i + (rr() - 0.5) * 20
-    const fab = mat('fabric', CLOTHES[Math.floor(rr() * CLOTHES.length)], { side: THREE.DoubleSide })
+    const x = n === 1 ? 0 : -usable / 2 + (usable / (n - 1)) * i + (rr() - 0.5) * 12
+    color = (color + 1 + Math.floor(rr() * (CLOTHES.length - 2))) % CLOTHES.length
+    const fab = mat('fabric', CLOTHES[color], { side: THREE.DoubleSide })
     const hang = new THREE.Group()
-    const pick = kind === 'clothes' ? 'coat' : i % 4 === 1 ? 'towel' : i % 4 === 3 ? 'pinch' : 'shirt'
-    if (pick === 'coat') {
-      const long = rr() < 0.3
-      const ch = long ? 950 + rr() * 200 : 600 + rr() * 150
-      const cw = 420 + rr() * 80
-      const coat = garment({ width: cw + 40, length: ch, thick: 58, sleeve: Math.min(600, ch * 0.8), cuff: 14 }, fab, i * 1.7)
-      coat.position.y = -58
-      hang.add(coat)
-      // hanger hook
-      hang.add(cyl(4, 4, 70, hook, [0, -30, 0]))
-    } else if (pick === 'shirt') {
-      // A T-shirt on a hanger: a thin body and short sleeves angled down.
-      const ch = 640 + rr() * 80
-      const cw = 470 + rr() * 50
-      const shirt = garment({ width: cw, length: ch, thick: 30, sleeve: 190, cuff: 40 }, fab, i * 2.3)
-      shirt.position.y = -58
-      hang.add(shirt)
-      hang.add(cyl(3, 3, 60, hook, [0, -30, 0]))
-      hang.add(cyl(3, 3, cw - 40, hook, [0, -62, 0], { rot: [Math.PI / 2, 0, 0], segments: 6 }))
-    } else if (pick === 'towel') {
-      // A bath towel folded over the rail: front and back halves.
-      const tl = 520 + rr() * 120
-      const tw = 340 + rr() * 60
-      for (const s of [-1, 1]) hang.add(rbox(tw, tl, 7, 3, fab, [0, -tl / 2, s * 11], { grain: 'y' }))
-      hang.add(cyl(15, 15, tw, fab, [0, 0, 0], { rot: [0, 0, Math.PI / 2], segments: 12 }))
-    } else {
+    const laundry = (['tee', 'towel', 'long', 'pinch', 'tee', 'towel', 'trousers'] as const)[i % 7]
+    const pick = kind === 'clothes' ? wardrobe[(i + Math.floor(seed / 7)) % wardrobe.length] : laundry
+    // Everything on a hanger hangs with its shoulders across the rail.
+    const hookUp = (neck: number) => {
+      const o = r + 1.6
+      hang.add(tube([[0, neck, 0], [0, -o - 14, 0], [0, -o + 4, o * 0.8], [0, 2, o], [0, o * 0.8, o * 0.6], [0, o, 0], [0, o * 0.72, -o * 0.7]], 2.2, hook, { segments: 22, tension: 0.4 }))
+    }
+    if (pick === 'towel') {
+      const w = 330 + rr() * 60
+      hang.add(hungCloth(w, 470 + rr() * 90, 420 + rr() * 60, fab, { r, t: 9, seed: i }))
+    } else if (pick === 'pinch') {
       // A pinch hanger: a square frame on a hook, with socks and hand towels clipped below.
-      const fw = 380
-      const s = (fw / 2) * Math.SQRT1_2
+      const s = 134
       const plastic = mat('plastic', '#f2f2ef', { roughness: 0.4 })
-      for (const [a, b] of [[[-s, -s], [s, -s]], [[s, -s], [s, s]], [[s, s], [-s, s]], [[-s, s], [-s, -s]]] as const)
-        hang.add(cyl(5, 5, Math.hypot(b[0] - a[0], b[1] - a[1]), plastic, [(a[0] + b[0]) / 2, -170, (a[1] + b[1]) / 2], { rot: a[0] === b[0] ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2], segments: 6 }))
-      hang.add(cyl(3, 3, 170, hook, [0, -85, 0]))
+      hookUp(-60)
+      for (const [a, b] of [[[-s, -s], [s, -s]], [[s, -s], [s, s]], [[s, s], [-s, s]], [[-s, s], [-s, -s]], [[-s, 0], [s, 0]]] as const) hang.add(rod([a[0], -170, a[1]], [b[0], -170, b[1]], 4.5, plastic))
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) hang.add(rod([0, -60, 0], [sx * s, -170, sz * s], 1.6, plastic))
       for (let k = 0; k < 6; k++) {
-        const x = [-s, 0, s][k % 3]
-        const z = k < 3 ? -s : s
-        const sock = k % 3 !== 1
-        const c = mat('fabric', CLOTHES[(i + k * 3) % CLOTHES.length])
-        hang.add(rbox(sock ? 90 : 160, sock ? 230 : 280, 8, 3, c, [x, -180 - (sock ? 115 : 140), z]))
-        hang.add(boxOn(14, 22, 12, plastic, x, -192, z))
+        const px = [-88, 0, 88][k % 3]
+        const pz = k < 3 ? -s : s
+        const c = mat('fabric', CLOTHES[(i + Math.floor(k / 2) * 3) % CLOTHES.length], { side: THREE.DoubleSide })
+        const isSock = k % 3 !== 1
+        const cloth = isSock ? sock(c) : hungCloth(86, 235, 215, c, { r: 1, t: 5, wave: 5, seed: k })
+        cloth.position.set(px, -196, pz)
+        if (isSock && k < 3) cloth.rotation.y = Math.PI
+        hang.add(cloth, panelOn(13, 34, 14.6, plastic, px, -204, pz, { edge: 2 }))
       }
+    } else if (pick === 'trousers') {
+      // Folded lengthwise over the bar of a hanger.
+      hookUp(-52)
+      const drop = -150
+      hang.add(tube([[0, drop, -200], [0, -56, 0], [0, drop, 200]], 5, hanger, { segments: 12, tension: 0.05 }), rod([0, drop, -200], [0, drop, 200], 6, hanger))
+      const legs = hungCloth(235, 560 + rr() * 50, 500 + rr() * 40, fab, { r: 6, t: 20, wave: 6, seed: i })
+      legs.position.y = drop
+      legs.rotation.y = Math.PI / 2
+      hang.add(legs)
+    } else {
+      const k = pick as GarmentKind
+      const neck = -r - 34
+      hookUp(neck - 6)
+      const cloth = garment(k, fab, buttons, i * 1.7 + seed, 0.95 + rr() * 0.12)
+      cloth.position.y = neck
+      const [hz, hy] = cloth.userData.hang as [number, number]
+      hang.add(tube([[0, neck + hy, -hz], [0, neck - 25, -90], [0, neck - 6, 0], [0, neck - 25, 90], [0, neck + hy, hz]], kind === 'clothes' ? 6 : 5, hanger, { segments: 16, tension: 0.4 }))
+      hang.add(cloth)
     }
     hang.position.set(x, railY, 0)
-    hang.rotation.y += (rr() - 0.5) * 0.25
+    if (pick !== 'towel') hang.rotation.y += (rr() - 0.5) * 0.16
     g.add(hang)
   }
   return g
@@ -438,11 +447,13 @@ export const hangerRack = defineAsset({
     g.add(cyl(r, r, W, metal, [0, H - r, 0], { rot: [0, 0, Math.PI / 2] }))
     if (shelf) {
       const sm = mat('wood', '#b8875a')
-      g.add(boxOn(W - 60, 18, D - 60, sm, 0, 200, 0))
-      g.add(rbox(320, 110, 260, 30, mat('fabric', '#d9cbb4'), [-W / 4, 275, 0]))
-      g.add(rbox(280, 90, 300, 20, mat('leather', '#6b4a34'), [W / 5, 265, 0]))
+      // A board on a cross bar fixed to each post.
+      for (const s of [-1, 1]) g.add(cyl(8, 8, D - 90, metal, [s * (W / 2 - r), 192, 0], { rot: [Math.PI / 2, 0, 0], segments: 14 }))
+      g.add(boxOn(W - r * 2, 18, D - 60, sm, 0, 200, 0))
+      g.add(upholstered(320, 110, 260, mat('fabric', '#d9cbb4'), [-W / 4, 272, 0], { radius: 24, crown: 5, slack: 6 }))
+      g.add(rbox(280, 90, 300, 20, mat('leather', '#6b4a34'), [W / 5, 263, 0]))
     }
-    g.add(hangOnRail(W - 160, H - r, Math.round(clothes), kind as LaundryKind, Math.round(W)))
+    g.add(hangOnRail(W - 160, H - r, Math.round(clothes), kind as LaundryKind, Math.round(W), r))
     return g
   },
 })
@@ -644,7 +655,7 @@ export const ceilingDryer = defineAsset({
     }
     g.add(cyl(13, 13, Lg, metal, [0, -drop, 0], { rot: [0, 0, Math.PI / 2], segments: 16 }))
     for (const s of [-1, 1]) g.add(cyl(15, 15, 20, mat('plastic', '#3a3b3e'), [s * (Lg / 2 + 10), -drop, 0], { rot: [0, 0, Math.PI / 2], segments: 16 }))
-    g.add(hangOnRail(Lg - 300, -drop, Math.round(clothes), kind, Math.round(Lg)))
+    g.add(hangOnRail(Lg - 300, -drop, Math.round(clothes), kind, Math.round(Lg), 15))
     return g
   },
 })

@@ -4,7 +4,7 @@
 Vite + React + TypeScript + react-three-fiber。GitHub Pages に静的デプロイ（`main` への push で自動）。
 
 くわしい知見（モデリング・レンダリング・検証の罠）は [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md)、描画の軽さの仕組みと測り方は [docs/PERFORMANCE.md](docs/PERFORMANCE.md)、
-計画と進捗は [docs/PLAN.md](docs/PLAN.md)（見た目と軽さの底上げは [docs/BRUSHUP-PLAN.md](docs/BRUSHUP-PLAN.md)、アセットの作り込み第 2 弾の計画は [docs/ASSET-REFINE-PLAN.md](docs/ASSET-REFINE-PLAN.md)）、レイアウト JSON のルールとカタログは [docs/AI_GUIDE.md](docs/AI_GUIDE.md)。
+計画と進捗は [docs/PLAN.md](docs/PLAN.md)（見た目と軽さの底上げは [docs/BRUSHUP-PLAN.md](docs/BRUSHUP-PLAN.md)、アセットの作り込み第 2 弾の計画と結果は [docs/ASSET-REFINE-PLAN.md](docs/ASSET-REFINE-PLAN.md)）、レイアウト JSON のルールとカタログは [docs/AI_GUIDE.md](docs/AI_GUIDE.md)。
 間取り（区画と壁）・積み重ね・床から浮いている物・コピペ・複数選択・削除や数値入力の追加の設計は [docs/FLOORPLAN.md](docs/FLOORPLAN.md)・[docs/STACKING.md](docs/STACKING.md)・[docs/OVERHEAD.md](docs/OVERHEAD.md)・[docs/CLIPBOARD.md](docs/CLIPBOARD.md)・[docs/MULTISELECT.md](docs/MULTISELECT.md)・[docs/EDITING-EXTRAS.md](docs/EDITING-EXTRAS.md)。
 
 ## このプロジェクトの前提（迷ったらここに立ち返る）
@@ -43,7 +43,7 @@ node scripts/perf-check.mjs   # 描画の軽量化の回帰チェック（dev �
 | パス | 役割 |
 |---|---|
 | `src/model/` | レイアウト JSON の zod スキーマ（`schema.ts`）、検証と入出力（`io.ts`）、テンプレート |
-| `src/assets/` | パラメトリック家具。`params.ts`（パラメータ DSL）、`kit.ts`（形の道具：`panel`・`merged` など）、`parts.ts`（取っ手・扉・引き出し・キャスターなどの部品）、`storageKit.ts`（棚・収納の組み立て）、`soft.ts`（布・詰め物の形）、`items/*.ts`（各アセット）、`registry.ts`（一覧） |
+| `src/assets/` | パラメトリック家具。`params.ts`（パラメータ DSL）、`kit.ts`（形の道具：`panel`・`merged` など）、`parts.ts`（取っ手・扉・引き出し・キャスター・角の丸い胴・槽・操作パネルなどの部品）、`storageKit.ts`（棚・収納の組み立て）、`soft.ts`（布・詰め物・服の形）、`items/*.ts`（各アセット）、`registry.ts`（一覧） |
 | `src/three/` | 描画。部屋（`RoomMesh`。どの壁を低くするかは `wallDisplay.ts`）、歩くモード（`WalkRig`）、照明（`Lighting`）、ポストエフェクト、テクスチャ・マテリアル、編集レイヤー、動線オーバーレイ、撮影モード、サムネイル。`render/` は軽さの調整（影の描き直し・動いている間の縮小・止まったら重ねて仕上げる `StillRefine`・画質の定数） |
 | `src/perf/` | `?perf` の動作診断（記録・レポート・パネル） |
 | `src/editor/` | 描画に依存しない編集ロジック。2D の当たり判定と吸い付き（`space.ts`）、積み重ね（`stacking.ts`）、配置（`placement.ts`）、編集操作（`commands.ts` の `itemCommands`）、コピペ（`clipboard.ts`）、動線解析（`flow.ts`） |
@@ -63,6 +63,8 @@ node scripts/perf-check.mjs   # 描画の軽量化の回帰チェック（dev �
 - **上に物を置ける面はアセットが宣言する**（`surfaces`）。省略すると本体の上面が面になる。上に何も置かない家具（ベッド・椅子・ラグなど）は `surfaces: () => []`。段のある家具は段ごとに返し、**返す順番の意味をパラメータで変えない**（0 番は天板）。見た目より小さい本体があるときは `body` を書く。
 - **マテリアル配列を持つメッシュを作らない**（撮影モードのパストレーサーで以降の全マテリアルがずれる）。色違いの面は別メッシュにする。
 - **違う素材の面を同じ平面に重ねない**（ちらつく）。`src/__tests__/zfight.test.ts` が検出する。くぼみは暗い板を貼らずに、本当にへこませる。
+- **部品を宙に浮かせない。** 隣の部品と 3mm 以内でつなぐ（脚は横桟でつなぐ、取っ手は台座を付ける、葉は枝につける）。`src/__tests__/floating.test.ts` が全プリセット・全選択肢で検出する。わざと離す物だけ `SEPARATE` に足す。
+- **服は `soft.ts` の `garment`、掛けた布は `hungCloth`、丸まった服は `crumpled`** を使う。平らな板や筒の組み合わせで布を作らない。
 - **`buildItemObject` の結果を dispose しない**。形は同じ家具・サムネイルと共有している。`retainItemObject` で握って放す（docs/PERFORMANCE.md B-3）。
 - **ブラウザ外でも組み立てられるように**：テクスチャ生成は `textures.ts` の `HEADLESS` ガードを通す。`document` を直接触る処理をアセットに書かない（テストと `scripts/` が node で寸法を測っている）。
 - **アイテムの編集は `itemCommands`（`src/editor/commands.ts`）経由**。上に載っている物がついてくる・落ちる・高さを追う処理がここに入っている。`updateItem` で位置を直接書き換えると、載っている物が置いていかれる。ドラッグのような連続操作は `beginGesture()` / `endGesture()` で 1 回の undo にまとめる。

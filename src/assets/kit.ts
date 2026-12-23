@@ -219,6 +219,69 @@ export function tube(points: Vec[], radius: number, material: THREE.Material, o:
   return finish(new THREE.Mesh(geo, material), [0, 0, 0], o)
 }
 
+/**
+ * A thin curved panel (moulded plywood, a plastic chair shell): `at(u, v)` gives its middle surface for u, v in 0..1,
+ * `t` is its thickness. Front and back faces and the rim between them are all built.
+ */
+export function bentPanel(at: (u: number, v: number) => Vec, nu: number, nv: number, t: number, material: THREE.Material) {
+  const P = (i: number, j: number) => new THREE.Vector3(...at(i / nu, j / nv))
+  const grid: { p: THREE.Vector3; n: THREE.Vector3; u: number; v: number }[] = []
+  for (let i = 0; i <= nu; i++)
+    for (let j = 0; j <= nv; j++) {
+      const du = P(Math.min(nu, i + 0.5), j).sub(P(Math.max(0, i - 0.5), j))
+      const dv = P(i, Math.min(nv, j + 0.5)).sub(P(i, Math.max(0, j - 0.5)))
+      grid.push({ p: P(i, j), n: du.cross(dv).normalize(), u: 0, v: 0 })
+    }
+  const id = (i: number, j: number) => i * (nv + 1) + j
+  for (let i = 0; i <= nu; i++)
+    for (let j = 0; j <= nv; j++) {
+      const q = grid[id(i, j)]
+      if (i) q.u = grid[id(i - 1, j)].u + q.p.distanceTo(grid[id(i - 1, j)].p)
+      if (j) q.v = grid[id(i, j - 1)].v + q.p.distanceTo(grid[id(i, j - 1)].p)
+    }
+  const pos: number[] = []
+  const uv: number[] = []
+  const idx: number[] = []
+  const put = (q: (typeof grid)[number], side: number) => {
+    pos.push(q.p.x + (q.n.x * t * side) / 2, q.p.y + (q.n.y * t * side) / 2, q.p.z + (q.n.z * t * side) / 2)
+    uv.push(q.u * 0.001, q.v * 0.001)
+    return pos.length / 3 - 1
+  }
+  for (const side of [1, -1]) {
+    const base = pos.length / 3
+    for (const q of grid) put(q, side)
+    for (let i = 0; i < nu; i++)
+      for (let j = 0; j < nv; j++) {
+        const [a, b, c, d] = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)].map((k) => k + base)
+        if (side > 0) idx.push(a, b, c, a, c, d)
+        else idx.push(a, c, b, a, d, c)
+      }
+  }
+  const rim: number[] = []
+  for (let i = 0; i < nu; i++) rim.push(id(i, 0))
+  for (let j = 0; j < nv; j++) rim.push(id(nu, j))
+  for (let i = nu; i > 0; i--) rim.push(id(i, nv))
+  for (let j = nv; j > 0; j--) rim.push(id(0, j))
+  const first = pos.length / 3
+  for (const k of [...rim, rim[0]]) {
+    put(grid[k], 1)
+    put(grid[k], -1)
+  }
+  for (let k = 0; k < rim.length; k++) {
+    const a = first + k * 2
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  geo.setIndex(idx)
+  geo.computeVertexNormals()
+  return finish(new THREE.Mesh(geo, material), [0, 0, 0], {})
+}
+
+/** Spaces the rows of a `bentPanel` closer together towards both ends, where its corners turn. */
+export const endsFine = (v: number) => v - (0.85 * Math.sin(v * Math.PI * 2)) / (Math.PI * 2)
+
 /** Rounded-rectangle 2D shape centred on the origin. */
 export function roundedRect(w: number, h: number, r: number) {
   const s = new THREE.Shape()
