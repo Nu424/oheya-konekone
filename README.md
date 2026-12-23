@@ -1,7 +1,7 @@
 # おへやこねこね
 
 一人暮らしサイズの部屋を、ブラウザの3Dでこねこねデザインするアプリ。
-家具はパラメトリック（サイズ・色・形をパラメータで変えられる）で、配置はJSONで入出力できます。
+家具と小物は 67 種類。どれもパラメトリック（サイズ・色・形をパラメータで変えられる）で、配置はJSONで入出力できます。
 JSONをAIエージェントに渡して、配置を考えてもらうこともできます。
 
 ## 動かす
@@ -9,13 +9,14 @@ JSONをAIエージェントに渡して、配置を考えてもらうことも�
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # JSONスキーマ・検証まわりのテスト
+npm test           # JSONの検証・配置・テンプレート・家具の形（面の重なり、浮いた部品）のテスト
 npm run build      # dist/ に静的ファイルを出力
 ```
 
 - `/?template=one-8` … テンプレートを指定して開く（`1k-6` / `1k-full` / `loft-6` / `one-8` / `compact-45` / `wide-7` / `work-7` / `office-10`）
 - `/?gallery` … 全アセットの一覧（目視チェック用）
 - `/?gallery&type=desk` … 1つのアセットを最小・デフォルト・最大・プリセット・形のバリエーションで並べる
+- `/?perf` … 動作診断（描画の重さを記録してログを出す）
 
 ## 操作
 
@@ -71,7 +72,7 @@ node scripts/shot.mjs '/?gallery&type=desk' shots/desk.png 1400 900
 `main` に push すると、GitHub Actions で GitHub Pages にデプロイされます。
 （リポジトリの Settings → Pages で Source を「GitHub Actions」にしておく必要があります）
 
-計画と設計は [docs/PLAN.md](docs/PLAN.md)、開発で得た知見（モデリング・レンダリング・検証の罠）は [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md) にまとめています。
+計画と設計は [docs/PLAN.md](docs/PLAN.md)、開発で得た知見（モデリング・レンダリング・検証の罠）は [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md)、描画の軽さは [docs/PERFORMANCE.md](docs/PERFORMANCE.md)、家具の作り込みは [docs/ASSET-REFINE-PLAN.md](docs/ASSET-REFINE-PLAN.md) にまとめています。
 
 ## ライセンス
 

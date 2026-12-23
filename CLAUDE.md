@@ -23,7 +23,7 @@ Vite + React + TypeScript + react-three-fiber。GitHub Pages に静的デプロ�
 
 ```bash
 npm run dev          # http://localhost:5173
-npm test             # vitest（スキーマ・当たり判定・吸い付き・全テンプレートの重なり/動線）
+npm test             # vitest（スキーマ・当たり判定・吸い付き・全テンプレートの重なり/動線・面の重なり・浮いた部品）
 npm run typecheck    # tsc -b
 npm run build        # dist/
 npm run ai-guide     # docs/AI_GUIDE.md を再生成（アセットやルールを変えたら必ず）
